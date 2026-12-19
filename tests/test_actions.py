@@ -1,0 +1,76 @@
+import pytest
+
+from fourfold import actions as a
+
+
+def kinds(s):
+    return {x["kind"]: x for x in a.parse_purpose(s)}
+
+
+@pytest.mark.parametrize("text,old,new", [
+    ("FVSPLT FRM RS 10 TO RS 2", 10, 2),
+    ("FV SPLT FRM RS10 TO RS5", 10, 5),
+    ("FV SPLT FRM RS 10 TO RE 1", 10, 1),
+    ("FV SPLIT RS.10 TO RE.1", 10, 1),
+    ("FVSPLTFRM RS 100 TO RE 1", 100, 1),
+    ("CONSOLIDATION RS10 TO 100", 10, 100),
+    ("Face Value Split (Sub-Division) - From Rs 10/- Per Share To Rs 2/- Per Share", 10, 2),
+])
+def test_split(text, old, new):
+    x = kinds(text)["split"]
+    assert (x["old_fv"], x["new_fv"]) == (old, new)
+
+
+@pytest.mark.parametrize("text,amount", [
+    ("DIVIDEND-RE.1/- PER SHARE", 1),
+    ("AGM/DIV-RS.3.50 PER SHARE", 3.5),
+    ("AGM/DIV/SPDV RS15/5", 20),
+    ("DIV/SPDV - RS 5 & RS 2.5", 7.5),
+    ("AGM/DIV-RS 12.50+SPL 0.50", 13),
+    ("FIN DIV RS 6+SPL DIV RS 4", 10),
+    ("INT DIV-RS 6 PR SH       ", 6),
+    ("2ND INTERIM DIVIDEND RS 2", 2),
+    ("AGM/DIVRS120SPLDIVRS155", 275),
+])
+def test_dividend_amount(text, amount):
+    assert kinds(text)["dividend"]["amount"] == pytest.approx(amount)
+
+
+def test_combined_purposes_do_not_mix_numbers():
+    k = kinds("BON1:1/FVSPLTFRMRS5TORS2")
+    assert (k["bonus"]["a"], k["bonus"]["b"]) == (1, 1)
+    assert (k["split"]["old_fv"], k["split"]["new_fv"]) == (5, 2)
+    k = kinds("BON 1:2/SPLIT RS.10TORS.5")
+    assert k["bonus"]["b"] == 2 and k["split"]["new_fv"] == 5
+    k = kinds("AGM/DIV RS 5/BONUS 1:1")
+    assert k["dividend"]["amount"] == 5
+
+
+def test_rights_demerger_and_noise():
+    r = kinds("RGHTS 51:290 @PRM RS 73")["rights"]
+    assert (r["a"], r["b"], r["premium"]) == (51, 290, 73)
+    assert kinds("RIGHTS 6:109 @PREM RS 448")["rights"]["premium"] == 448
+    assert "demerger" in kinds("DEMERGER")
+    assert "restructure" in kinds("SCHEME OF ARRANGEMENT")
+    assert a.parse_purpose("ANNUAL GENERAL MEETING") == []
+    assert a.parse_purpose("BUY BACK") == []
+    assert "split" not in kinds("AGM/DIV-RS25/SPLDIV-RS10")  # SPL DIV is not a split
+
+
+def test_factors():
+    assert a.bonus_factor(1, 1) == 0.5
+    assert a.bonus_factor(1, 2) == pytest.approx(2 / 3)
+    assert a.split_factor(10, 2) == 0.2
+    assert a.dividend_factor(5, 100) == 0.95
+    assert a.dividend_factor(500, 100) == 1.0  # implausible amount ignored
+    # 1 new for 4 held at 50 with the stock at 100: TERP = (4*100 + 50) / 5 = 90
+    assert a.rights_factor(1, 4, 50, 100) == pytest.approx(0.9)
+    assert a.rights_factor(1, 4, 150, 100) == 1.0
+    assert a.implied_factor(100, 60, 0.03) == 0.6
+    assert a.implied_factor(100, 99, 0.03) == 1.0
+
+
+def test_infer_ratio():
+    assert a.infer_ratio(2194.7, 1063.75) == 0.5
+    assert a.infer_ratio(2519.7, 505.95) == 0.2
+    assert a.infer_ratio(100, 80) is None

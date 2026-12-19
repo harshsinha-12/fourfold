@@ -1,0 +1,19 @@
+[project]
+name = "fourfold"
+version = "0.1.0"
+description = "Phase 1 data layer for Fourfold, an AI portfolio manager for Indian stocks"
+requires-python = ">=3.11"
+dependencies = ["duckdb>=1.1", "pandas>=2.2", "pyarrow>=17", "requests>=2.32", "openpyxl>=3.1"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["fourfold"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
