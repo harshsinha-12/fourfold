@@ -99,6 +99,16 @@ applies from the next session and uses no later data.
 hand (Reports > Historical Data > Total Returns Index) into `data/manual/` and rebuild. Until then `benchmarks`
 holds a proxy, price index plus published dividend yield, labelled `proxy_price_plus_yield`.
 
+## Required of the Phase 2 backtester
+
+Not built yet. Save these from the first run, because they are hard to reconstruct later:
+
+- Daily value and cash, holdings, every trade with charges and tax, every decision with its reason.
+- The full monthly ranking of all qualifying stocks, bought or not.
+- Every random run's monthly value.
+- The "no trades this month" result for each decision, with copied holdings and tax cost.
+- Profit, charges and tax per stock.
+
 ## Validation gate
 
 The original gate, "rebuilt Nifty 200 roughly matches the official one", cannot be met: Nifty 200 is free-float
