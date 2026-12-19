@@ -137,7 +137,7 @@ def inferred_events(prices, events):
     known = {}
     for sid, ex in events.loc[events["price_factor"] != 1, ["security_id", "ex_date"]].itertuples(index=False):
         known.setdefault(sid, []).append(ex)
-    p = prices[["security_id", "date", "close", "isin"]].copy()
+    p = prices[["security_id", "date", "open", "close", "isin"]].copy()
     g = p.groupby("security_id")
     p["prev"] = g["close"].shift()
     p["prev_isin"] = g["isin"].shift()
@@ -150,7 +150,7 @@ def inferred_events(prices, events):
             continue
         if any(abs((r.date - ex).days) <= 7 for ex in known.get(r.security_id, [])):
             continue
-        ratio = actions.infer_ratio(r.prev, r.close)
+        ratio = actions.infer_ratio(r.prev, r.close, r.open)
         if ratio:
             method = "inferred_isin_change" if isin_changed else "inferred_price_gap"
             out.append((r.security_id, r.date, "inferred", r.security_id, ratio, 1.0, method, None))

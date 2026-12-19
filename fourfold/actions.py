@@ -97,15 +97,20 @@ def implied_factor(prev_close, ex_open, min_move):
 
 
 # Ratios used to recognise an unrecorded split or bonus from the price gap alone.
-COMMON_RATIOS = (1 / 10, 1 / 5, 1 / 4, 1 / 3, 2 / 5, 1 / 2, 3 / 5, 2 / 3)
+COMMON_RATIOS = (1 / 10, 1 / 6, 1 / 5, 1 / 4, 1 / 3, 2 / 5, 1 / 2, 3 / 5, 2 / 3)
 
 
-def infer_ratio(prev_close, ex_close, tol=0.08):
-    """Nearest common split/bonus ratio to a large overnight drop, else None."""
+def infer_ratio(prev_close, ex_close, ex_open=None, tol=0.08, open_tol=0.15):
+    """Nearest common split/bonus ratio to a large overnight drop, else None.
+
+    A real split also OPENS near the ratio; a crash usually opens near the old price.
+    """
     if not prev_close or not ex_close:
         return None
     r = ex_close / prev_close
     if r > 0.72:
         return None
     best = min(COMMON_RATIOS, key=lambda x: abs(r / x - 1))
+    if ex_open and abs(ex_open / prev_close / best - 1) > open_tol:
+        return None
     return best if abs(r / best - 1) <= tol else None

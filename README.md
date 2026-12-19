@@ -1,0 +1,112 @@
+# Fourfold
+
+An AI portfolio manager for Indian stocks, on paper money. This repo currently holds **Phase 1: the data layer**.
+No signals, backtester, AI manager or broker integration yet.
+
+## Data flow
+
+```mermaid
+flowchart LR
+    subgraph NSE["NSE archive files (static)"]
+        B[bhavcopy<br/>old + 2024 UDiFF]
+        P[PR bundle<br/>Bc actions, index closes, ffix weights]
+        I[ind_close_all<br/>index close + yield]
+        R[symbolchange, delisted,<br/>equity list, Nifty 200 today]
+    end
+    M[Manual TRI CSVs<br/>niftyindices]
+
+    NSE -->|download: cached, resumable, rate limited| RAW[(data/raw<br/>never modified)]
+    RAW --> ID[identity<br/>one security_id per company]
+    ID --> PX[(prices<br/>raw)]
+    RAW --> AC[actions<br/>parse purpose, factors]
+    PX --> AD[adjust]
+    AC --> AD
+    AD --> ADJ[(adjusted<br/>price + total return)]
+    PX --> MB[(membership<br/>monthly, source flagged)]
+    RAW --> BM[(benchmarks)]
+    M --> BM
+    ADJ --> V{validate}
+    MB --> V
+    BM --> V
+```
+
+## Run it
+
+```bash
+python3 -m venv .venv && ./.venv/bin/pip install -e '.[dev]'
+./.venv/bin/python -m fourfold download   # hours; safe to stop and rerun
+./.venv/bin/python -m fourfold build      # offline, a few minutes
+./.venv/bin/python -m fourfold validate   # writes data/built/validation.json
+./.venv/bin/pytest
+```
+
+`data/fourfold.duckdb` exposes each Parquet file as a view:
+
+```sql
+SELECT p.date, p.symbol, p.close AS raw_close, a.adj_close, a.tr_close
+FROM prices p JOIN adjusted a USING (security_id, date)
+WHERE security_id = 'RELIANCE' ORDER BY date DESC LIMIT 5;
+```
+
+## Tables
+
+| Table | What is in it |
+| --- | --- |
+| `prices` | Raw daily OHLC, previous close, volume, traded value. Series EQ, BE, BZ. ETFs removed |
+| `adjusted` | `adj_*` (splits, bonuses, rights, demergers) and `tr_close` (also reinvests dividends) |
+| `corporate_actions` | One row per event with `price_factor`, `div_factor` and `method` |
+| `unparsed_actions` | Announcements that could not be applied, with the reason |
+| `securities` | First and last date, symbols, ISINs, trading / delisted / stopped |
+| `membership` | Monthly universe with `effective_from` and `source` |
+| `benchmarks` | Index closes and total return (`source` says official or proxy) |
+| `index_weights` | NSE's daily constituents and free-float weights, 2010 to mid 2013 |
+
+`adjusted` is back-adjusted from the latest date, so use it for returns and indicators. For anything that depends on
+the price as it traded (share price cap, whole-share fills, circuit locks) use `prices`.
+
+## Terms of use: read before running the downloader
+
+Checked 19 Dec 2026.
+
+- [NSE terms](https://www.nseindia.in/static/nse-terms-of-use): "User is prohibited to conduct any systematic or
+  automated data collection activities (including scraping, data mining, data extraction and data harvesting) on or in
+  relation to our Website / Mobile Application." Copying or storing content also needs prior written permission.
+- [NSE Indices terms](https://www.niftyindices.com/terms-of-use): "You may not conduct any systematic or automated data
+  collection activities ... without our express written consent." Personal, non-commercial use only, and index data
+  use needs a licence.
+
+The downloader takes only published static files from `nsearchives.nseindia.com`, never `/api/` and never
+niftyindices, sends an honest User-Agent, keeps under about 2.5 requests a second and stops on a 403. That lowers the
+load on NSE. It does **not** make automation permitted. Keep the data private, do not redistribute it, and get written
+permission or a licensed vendor before real money or any commercial use.
+
+## How the harder parts work
+
+**Identity.** `symbolchange.csv` is followed forward in time, a symbol reused by another company is split off, and
+remaining renames are merged by ISIN when their date ranges do not overlap.
+
+**Adjustment.** NSE's `PREVCLOSE` is not adjusted on ex-dates, so factors come from the `Bc` announcements in the
+daily PR bundle. Splits and bonuses use the announced ratio, rights use the theoretical ex-rights price, dividends go
+into `tr_close` only. Demergers have no published ratio, so the factor is the ex-date opening gap
+(`method = market_implied`). Where there is no announcement (all of 2009), a split or bonus is inferred from the price
+gap and flagged `inferred_*`.
+
+**Membership.** The archive has no historical Nifty 200 list. Each month end, the list is the official CNX 100 members
+where known (2010 to mid 2013), filled to 200 with the highest median traded value over the prior 126 sessions. It
+applies from the next session and uses no later data.
+
+**Benchmarks.** Official total return history sits behind niftyindices, which forbids automation. Download the CSVs by
+hand (Reports > Historical Data > Total Returns Index) into `data/manual/` and rebuild. Until then `benchmarks`
+holds a proxy, price index plus published dividend yield, labelled `proxy_price_plus_yield`.
+
+## Validation gate
+
+The original gate, "rebuilt Nifty 200 roughly matches the official one", cannot be met: Nifty 200 is free-float
+weighted and the archive has neither its historical members nor free-float factors for recent years. `validate` runs
+this substitute, **which still needs approval**:
+
+1. Rebuild Nifty 50, Nifty 100 and Nifty 500 from NSE's own daily weights (2010 to mid 2013) and compare with the
+   official closes, with unadjusted returns as the control.
+2. Check the adjusted return across every split and bonus.
+3. List every unexplained one-day move over 25% while a stock is in the universe.
+4. Measure the membership proxy against the official lists that do exist.

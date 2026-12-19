@@ -74,3 +74,5 @@ def test_infer_ratio():
     assert a.infer_ratio(2194.7, 1063.75) == 0.5
     assert a.infer_ratio(2519.7, 505.95) == 0.2
     assert a.infer_ratio(100, 80) is None
+    assert a.infer_ratio(40.3, 23.75, ex_open=36.0) is None  # Satyam, Jan 2009: a crash, not a split
+    assert a.infer_ratio(3371.35, 575.0, ex_open=590.0) == pytest.approx(1 / 6)
