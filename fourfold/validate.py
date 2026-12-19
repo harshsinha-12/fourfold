@@ -3,7 +3,7 @@
 1. Index rebuild (2010 to mid 2013): NSE's own daily index weights times our adjusted returns,
    compared with the official index close. Raw returns are shown alongside as the control.
 2. Known events: the adjusted return across every split and bonus should be an ordinary day.
-3. Unexplained jumps: large one-day moves with no recorded action.
+3. Unexplained jumps: large one-day total return moves left after all recorded actions.
 4. Membership proxy: overlap with every official list we do have.
 5. Benchmarks: five year CAGR against NSE's published factsheet figures.
 """
@@ -113,7 +113,9 @@ def run():
     for i, start in enumerate(months):
         end = months[i + 1] if i + 1 < len(months) else dt.date.max
         universe |= {(d, s) for d in cal if start <= d < end for s in groups[start]}
-    strict = adj_ret.where(close.shift().notna())
+    # Total return, so that large special dividends count as explained.
+    total = adjusted.pivot_table(index="date", columns="security_id", values="tr_close")
+    strict = total.ffill().pct_change(fill_method=None).where(total.notna() & total.shift().notna())
     jumps = strict.stack()
     jumps = jumps[jumps.abs() > 0.25]
     in_u = jumps[[k in universe for k in jumps.index]]
@@ -148,7 +150,7 @@ def run():
         cagr[f"{name} ({source})"] = {
             "first_date": str(s.index[0]), "points": len(s),
             "cagr_5y_to_2026_11_30": round(float(((end.iloc[-1] / start.iloc[-1]) ** 0.2 - 1) * 100), 2)
-            if len(end) and len(start) else None,
+            if len(start) and s.index[-1] >= dt.date(2026, 11, 20) else None,
             "factsheet": FACTSHEET[name]}
     report["benchmarks"] = cagr
 

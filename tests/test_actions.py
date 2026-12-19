@@ -46,6 +46,37 @@ def test_combined_purposes_do_not_mix_numbers():
     assert k["dividend"]["amount"] == 5
 
 
+@pytest.mark.parametrize("text,old,new,bonus", [
+    ("BON 1:1/SPL RS10 TO RS2", 10, 2, (1, 1)),
+    ("DIV-2.50/FV SPL RS10TORS2", 10, 2, None),
+    ("FV SPL RS.5TORE.1/BON1:1", 5, 1, (1, 1)),
+    ("BONS1:1/FV SPLT RS5TO RE1", 5, 1, (1, 1)),
+    ("BONUS 2:1/FVS RS.5TORE.1", 5, 1, (2, 1)),
+    ("FV SPL-RS10TORS5/BON-2:1", 10, 5, (2, 1)),
+])
+def test_abbreviated_split_with_bonus(text, old, new, bonus):
+    k = kinds(text)
+    assert (k["split"]["old_fv"], k["split"]["new_fv"]) == (old, new)
+    if bonus:
+        assert (k["bonus"]["a"], k["bonus"]["b"]) == bonus
+
+
+def test_special_dividend_is_not_a_split_and_bonus_at_sign():
+    k = kinds("AGM/DIV-FINRE0.5+SPLRE0.5")
+    assert "split" not in k and k["dividend"]["amount"] == 1
+    assert kinds("BONUS @ 1:1")["bonus"]["a"] == 1
+    assert kinds("DIV-2.50/FV SPL RS10TORS2")["dividend"]["amount"] == 2.5
+
+
+def test_price_gap_confirms_or_moves_an_ex_date():
+    closes = [1300, 1330, 1326, 303, 308]
+    opens = [1300, 1358, 1306, 265, 320]
+    assert a.confirm_ex_index(0.2, opens, closes, 3) == 3
+    assert a.confirm_ex_index(0.2, opens, closes, 4) == 3  # announced a day late
+    assert a.confirm_ex_index(0.2, [100] * 5, [100] * 5, 2) is None  # cancelled
+    assert a.confirm_ex_index(0.9, [100] * 5, [100] * 5, 2) == 2
+
+
 def test_rights_demerger_and_noise():
     r = kinds("RGHTS 51:290 @PRM RS 73")["rights"]
     assert (r["a"], r["b"], r["premium"]) == (51, 290, 73)

@@ -7,8 +7,10 @@ import re
 
 NUM = r"(\d+(?:\.\d+)?|\.\d+)"
 CUR = r"(?:(?:RS|RE|INR)[\s.\-]*)?"
-BONUS = re.compile(r"\bBON(?:US)?[\s\-:]*(\d+)\s*:\s*(\d+)")
-SPLIT_WORD = re.compile(r"SPLIT|SPLT|SPLIY|SUB[\s\-]?DIVISION|CONSOLIDATION")
+BONUS = re.compile(r"\bBON(?:US|S)?[\s\-:@.]*(\d+)\s*:\s*(\d+)")
+# "SPL" alone usually means a special dividend; it is a split only when followed by "<face value> TO".
+SPLIT_WORD = re.compile(r"SPLIT|SPLT|SPLIY|FV\s*S?PL(?!\w*\s*DIV)|\bFVS\b|SUB[\s\-]?DIVISION|CONSOLIDATION|"
+                        r"\bSPL[\s\-.]*R[SE][\s.]*\d+(?:\.\d+)?\s*(?:/-)?\s*TO")
 SPLIT = re.compile(rf"(?:FR(?:O)?M\s*|SPLIT\s*|SPLT\s*|CONSOLIDATION\s*|DIVISION\s*)?{CUR}{NUM}\s*(?:/-)?\s*"
                    rf"(?:PER\s*(?:SHARE|SH))?\s*TO\s*{CUR}{NUM}")
 RIGHTS = re.compile(r"\b(?:RIGHTS|RGHTS|RHTS|RGTS|RIGHT)\b[\s\-:]*(\d+)\s*:\s*(\d+)")
@@ -25,6 +27,7 @@ def _dividend_text(p: str) -> str:
     p = BONUS.sub(" ", p)
     p = re.sub(rf"(?:RIGHTS|RGHTS|RHTS|RGTS|RIGHT)\b.*", " ", p)
     p = re.sub(rf"(?:FV\s*SPL\w*|FVSPL\w*|SPLIT|SPLT)(?!\s*DIV).*?TO\s*{CUR}{NUM}", " ", p)
+    p = re.sub(rf"(?:\bFVS\b|\bSPL(?=[\s\-.]*{CUR}{NUM}\s*(?:/-)?\s*TO)).*?TO\s*{CUR}{NUM}", " ", p)
     p = re.sub(r"\d+\s*(?:ST|ND|RD|TH)\b", " ", p)          # 2ND INTERIM
     p = re.sub(r"\b\d{1,2}[/\-]\d{1,2}[/\-]\d{2,4}\b", " ", p)  # embedded dates
     p = re.sub(r"(?:FY\s*)?\b20\d\d(?:\s*-\s*\d\d)?\b", " ", p)  # financial years
@@ -94,6 +97,24 @@ def implied_factor(prev_close, ex_open, min_move):
         return 1.0
     f = ex_open / prev_close
     return f if abs(f - 1) >= min_move else 1.0
+
+
+def confirm_ex_index(factor, opens, closes, i, window=10, tol=0.35, move_tol=0.15):
+    """Index of the session whose opening gap matches a large split or bonus, else None.
+
+    NSE sometimes moves or cancels an ex-date after publishing it. Factors above 0.75 are too
+    small to tell apart from an ordinary day, so they are taken as announced.
+    """
+    if factor > 0.75:
+        return i
+
+    def error(j):
+        return abs(opens[j] / closes[j - 1] / factor - 1)
+
+    if error(i) <= tol:
+        return i
+    near = [j for j in range(max(1, i - window), min(len(closes), i + window + 1)) if error(j) <= move_tol]
+    return min(near, key=lambda j: (abs(j - i), error(j))) if near else None
 
 
 # Ratios used to recognise an unrecorded split or bonus from the price gap alone.

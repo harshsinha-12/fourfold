@@ -46,6 +46,21 @@ def test_repeated_announcements_count_once_and_reschedules_drop_the_old_date():
     assert list(build.dedupe_actions(raw).ex_date) == [D(2020, 1, 20)]
 
 
+def test_ex_date_moved_earlier_drops_the_old_one():
+    raw = acts([(D(2012, 1, 20), "X", D(2012, 2, 16), "", "FV SPLIT RS.10 TO RS.2"),
+                (D(2012, 2, 14), "X", D(2012, 2, 16), "", "FV SPLIT RS.10 TO RS.2"),
+                (D(2012, 2, 15), "X", D(2012, 2, 15), "", "FV SPLIT RS.10 TO RS.2"),
+                (D(2012, 2, 16), "X", D(2012, 2, 15), "", "FV SPLIT RS.10 TO RS.2")])
+    assert list(build.dedupe_actions(raw).ex_date) == [D(2012, 2, 15)]
+
+
+def test_split_without_a_price_drop_is_not_applied():
+    p = prices([100, 100, 101, 99])
+    raw = acts([(D(2020, 1, 6), "X", p.date[2], "", "FV SPLIT RS.10 TO RS.2")])
+    ev, unparsed = build.build_events(build.dedupe_actions(raw), p, {}, {})
+    assert ev.empty and list(unparsed.reason) == ["no_price_gap_to_confirm"]
+
+
 def test_build_events_sums_same_day_dividends_and_maps_renamed_symbol():
     p = prices([100, 100, 100], sid="NEW")
     changes = {"OLD": [(D(2021, 1, 1), "NEW")]}

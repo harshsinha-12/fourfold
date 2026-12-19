@@ -39,17 +39,21 @@ def is_fund(prices):
 def dedupe_actions(raw):
     """Bc files repeat each event daily. Keep one per (symbol, ex_date, purpose).
 
-    If an event was rescheduled, drop the stale ex-date: it stopped being listed early and the
-    same purpose reappears for a later date.
+    If an event was rescheduled (later or earlier), drop the stale ex-date: it stopped being
+    listed before that date arrived, and the same purpose then appeared under another date.
     """
     if raw.empty:
         return raw.assign(last_seen=[])
-    g = raw.groupby(["symbol", "ex_date", "purpose"], as_index=False).agg(last_seen=("seen", "max"))
-    g = g.sort_values(["symbol", "purpose", "ex_date"])
-    nxt = g.groupby(["symbol", "purpose"])["ex_date"].shift(-1)
-    stale = [pd.notna(n) and (n - e).days <= 60 and (e - s).days > 4
-             for e, n, s in zip(g["ex_date"], nxt, g["last_seen"])]
-    return g[~pd.Series(stale, index=g.index)]
+    g = raw.groupby(["symbol", "ex_date", "purpose"], as_index=False).agg(
+        first_seen=("seen", "min"), last_seen=("seen", "max"))
+    stale = []
+    for _, grp in g.groupby(["symbol", "purpose"]):
+        rows = list(grp.itertuples())
+        for a in rows:
+            if a.last_seen < a.ex_date and any(
+                    b.first_seen > a.last_seen and abs((b.ex_date - a.ex_date).days) <= 60 for b in rows):
+                stale.append(a.Index)
+    return g.drop(index=stale)
 
 
 def build_events(acts, prices, changes, face_value):
@@ -97,9 +101,24 @@ def build_events(acts, prices, changes, face_value):
         i = dates.searchsorted(ex)
         if i == 0 or i >= len(dates):
             continue  # nothing before or after the ex-date: no price to adjust
+        method = "announced"
+        if kind in ("split", "bonus"):
+            factor = (actions.split_factor(x["old_fv"], x["new_fv"]) if kind == "split"
+                      else actions.bonus_factor(x["a"], x["b"]))
+            # A split and a bonus on one day open at the product of the two.
+            for other in ("split", "bonus"):
+                o = parsed.get((sid, ex, other))
+                if other != kind and o:
+                    factor *= (actions.split_factor(o["old_fv"], o["new_fv"]) if other == "split"
+                               else actions.bonus_factor(o["a"], o["b"]))
+            j = actions.confirm_ex_index(factor, opens, closes, i)
+            if j is None:
+                unparsed.append((x["symbol"], ex, x["purpose"], "no_price_gap_to_confirm"))
+                continue
+            if j != i:
+                i, ex, method = j, dates[j], "ex_date_corrected_from_price"
         prev, ex_open = closes[i - 1], opens[i]
         pf = df = 1.0
-        method = "announced"
         fv = face_value.get(sid)
         if kind == "bonus":
             pf = actions.bonus_factor(x["a"], x["b"])
@@ -124,7 +143,11 @@ def build_events(acts, prices, changes, face_value):
             method = "market_implied"
         events.append((sid, ex, kind, x["symbol"], pf, df, method, x["purpose"]))
     cols = ["security_id", "ex_date", "kind", "symbol", "price_factor", "div_factor", "method", "purpose"]
-    return (pd.DataFrame(events, columns=cols),
+    frame = pd.DataFrame(events, columns=cols)
+    # Two announcements can be corrected onto the same session.
+    one_off = frame["kind"] != "dividend"
+    frame = frame[~(one_off & frame.duplicated(["security_id", "ex_date", "kind"]))].reset_index(drop=True)
+    return (frame,
             pd.DataFrame(unparsed, columns=["symbol", "ex_date", "purpose", "reason"]).drop_duplicates())
 
 

@@ -88,7 +88,7 @@ remaining renames are merged by ISIN when their date ranges do not overlap.
 **Adjustment.** NSE's `PREVCLOSE` is not adjusted on ex-dates, so factors come from the `Bc` announcements in the
 daily PR bundle. Splits and bonuses use the announced ratio, rights use the theoretical ex-rights price, dividends go
 into `tr_close` only. Demergers have no published ratio, so the factor is the ex-date opening gap
-(`method = market_implied`). Where there is no announcement (all of 2009), a split or bonus is inferred from the price
+(`method = market_implied`). A large split or bonus is applied only if the price gap confirms it, since NSE sometimes moves or cancels an ex-date. Where there is no announcement (all of 2009), a split or bonus is inferred from the price
 gap and flagged `inferred_*`.
 
 **Membership.** The archive has no historical Nifty 200 list. Each month end, the list is the official CNX 100 members
