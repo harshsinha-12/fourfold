@@ -107,3 +107,22 @@ def test_infer_ratio():
     assert a.infer_ratio(100, 80) is None
     assert a.infer_ratio(40.3, 23.75, ex_open=36.0) is None  # Satyam, Jan 2009: a crash, not a split
     assert a.infer_ratio(3371.35, 575.0, ex_open=590.0) == pytest.approx(1 / 6)
+
+
+def test_bonus_with_issue_word_or_no_ratio():
+    assert (kinds("BONUS ISSUE 1 : 1")["bonus"]["a"], kinds("BONUS ISSUE 1 : 1")["bonus"]["b"]) == (1, 1)
+    assert "bonus_unparsed" in kinds("AGM/DIV-RS 29.50/BONUS")
+    for text in ("SCH OF AGMT-BONUS DEB 1:1", "BON 1 DVR : 20 EQ SHARES", "BONUS NCRPS1:116"):
+        assert not {"bonus", "bonus_unparsed"} & set(kinds(text))
+
+
+@pytest.mark.parametrize("text,amount,rights", [
+    ("AGM/DIV-RS.2/RH2:9@PRM215", 2, (2, 9, 215)),
+    ("DIV-RS1.8/RHTS1:3@PRM30/-", 1.8, (1, 3, 30)),
+    ("DIVIDEND-RE .75 PER SHARE", 0.75, None),
+    ("DIVIDEND-RE.75 PER SHARE", 0.75, None),
+])
+def test_rights_abbreviations_and_paise_do_not_inflate_dividends(text, amount, rights):
+    got = kinds(text)
+    assert got["dividend"]["amount"] == amount
+    assert rights == ((got["rights"]["a"], got["rights"]["b"], got["rights"]["premium"]) if rights else None)

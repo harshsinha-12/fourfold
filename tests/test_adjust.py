@@ -100,3 +100,43 @@ def test_index_rebuild_matches_when_returns_are_right():
     official = pd.Series([100, 105, 110.25], index=days)
     res, cov = validate.rebuild_index(w, ret, official)
     assert cov == 1 and res.rebuilt.tolist() == pytest.approx(res.official.tolist())
+
+
+def build_one(closes, purposes, ex_index=2):
+    p = prices(closes)
+    raw = acts([(D(2020, 1, 6), "X", p.date[ex_index], "", x) for x in purposes])
+    return build.build_events(build.dedupe_actions(raw), p, {}, {})
+
+
+@pytest.mark.parametrize("purpose,kind", [("AGM/DIV-RS 29.50/BONUS", "bonus"), ("FV SPLT FRM RS 10/- TO RS", "split")])
+def test_missing_ratio_is_read_from_the_price_gap(purpose, kind):
+    ev, unparsed = build_one([200, 200, 101, 100], [purpose])
+    got = ev[ev.kind == kind]
+    assert list(got.price_factor) == [0.5] and list(got.method) == ["ratio_from_price"] and unparsed.empty
+
+
+def test_missing_ratio_without_a_price_gap_is_reported_not_guessed():
+    ev, unparsed = build_one([200, 200, 199, 198], ["FV SPLT FRM RS 10/- TO RS"])
+    assert ev.empty and list(unparsed.reason) == ["split_without_ratio"]
+
+
+def test_demerger_on_a_bonus_day_does_not_count_the_bonus_twice():
+    ev, _ = build_one([300, 300, 150, 150], ["BONUS 1:2", "DEMERGER"])
+    assert np.prod(ev.price_factor) == pytest.approx(0.5)
+
+
+def test_demerger_that_the_open_missed_is_taken_from_the_close():
+    p = prices([637, 637, 110, 112])
+    p.loc[2, "open"] = 573
+    raw = acts([(D(2020, 1, 6), "X", p.date[2], "", "SCHEME OF ARRANGEMENT")])
+    ev, _ = build.build_events(build.dedupe_actions(raw), p, {}, {})
+    assert list(ev.method) == ["market_implied_from_close"] and ev.price_factor[0] == pytest.approx(110 / 637)
+
+
+def test_consolidation_is_only_applied_on_the_date_the_price_rose():
+    closes = [5] * 15 + [10] * 3
+    p = prices(closes)
+    raw = acts([(D(2020, 1, 6), "X", p.date[2], "", "CONSOLIDATION RS5 TO RS10"),
+                (D(2020, 1, 6), "X", p.date[15], "", "CONSOLIDATION-RS5 TO RS10")])
+    ev, unparsed = build.build_events(build.dedupe_actions(raw), p, {}, {})
+    assert list(ev.ex_date) == [p.date[15]] and list(unparsed.reason) == ["no_price_gap_to_confirm"]

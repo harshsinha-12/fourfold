@@ -73,17 +73,16 @@ def build_events(acts, prices, changes, face_value):
         # The security using this symbol on the trading day nearest the ex-date.
         return min(rows, key=lambda r: abs((r[0] - ex).days))[1]
 
-    parsed, unparsed = {}, []
+    parsed, unparsed, no_ratio = {}, [], {}
     for row in acts.itertuples():
         comps = actions.parse_purpose(row.purpose)
         sid = lookup(row.symbol, row.ex_date)
         if sid is None:
             unparsed.append((row.symbol, row.ex_date, row.purpose, "symbol_not_in_bhavcopy"))
             continue
-        if any(x["kind"] == "split_unparsed" for x in comps):
-            unparsed.append((row.symbol, row.ex_date, row.purpose, "split_without_ratio"))
         for x in comps:
-            if x["kind"] == "split_unparsed":
+            if x["kind"].endswith("_unparsed"):
+                no_ratio[(sid, row.ex_date, x["kind"].removesuffix("_unparsed"))] = (row.symbol, row.purpose)
                 continue
             key = (sid, row.ex_date, x["kind"])
             old = parsed.get(key)
@@ -117,7 +116,7 @@ def build_events(acts, prices, changes, face_value):
                 continue
             if j != i:
                 i, ex, method = j, dates[j], "ex_date_corrected_from_price"
-        prev, ex_open = closes[i - 1], opens[i]
+        prev, ex_open, ex_close = closes[i - 1], opens[i], closes[i]
         pf = df = 1.0
         fv = face_value.get(sid)
         if kind == "bonus":
@@ -139,9 +138,27 @@ def build_events(acts, prices, changes, face_value):
             else:
                 df = actions.dividend_factor(amount, prev)
         else:
-            pf = actions.implied_factor(prev, ex_open, 0.03 if kind == "demerger" else 0.20)
-            method = "market_implied"
+            known = 1.0
+            for other in ("split", "bonus"):
+                if o := parsed.get((sid, dates[i], other)):
+                    known *= (actions.split_factor(o["old_fv"], o["new_fv"]) if other == "split"
+                              else actions.bonus_factor(o["a"], o["b"]))
+            pf, method = actions.market_factor(prev, ex_open, ex_close, 0.03 if kind == "demerger" else 0.20, known)
         events.append((sid, ex, kind, x["symbol"], pf, df, method, x["purpose"]))
+    # NSE truncates or abbreviates some notices. Take the ratio from the price gap, if it shows one.
+    for (sid, ex, kind), (symbol, purpose) in sorted(no_ratio.items()):
+        if (sid, ex, kind) in parsed:
+            continue  # another wording of the same notice gave the ratio
+        dates, opens, closes = series[sid]
+        i = dates.searchsorted(ex)
+        for j in (i, i + 1, i - 1, i + 2, i - 2):
+            if 0 < j < len(dates):
+                ratio = actions.infer_ratio(closes[j - 1], closes[j], opens[j])
+                if ratio:
+                    events.append((sid, dates[j], kind, symbol, ratio, 1.0, "ratio_from_price", purpose))
+                    break
+        else:
+            unparsed.append((symbol, ex, purpose, f"{kind}_without_ratio"))
     cols = ["security_id", "ex_date", "kind", "symbol", "price_factor", "div_factor", "method", "purpose"]
     frame = pd.DataFrame(events, columns=cols)
     # Two announcements can be corrected onto the same session.

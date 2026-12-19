@@ -64,6 +64,31 @@ WHERE security_id = 'RELIANCE' ORDER BY date DESC LIMIT 5;
 `adjusted` is back-adjusted from the latest date, so use it for returns and indicators. For anything that depends on
 the price as it traded (share price cap, whole-share fills, circuit locks) use `prices`.
 
+## Coverage (build of 19 Dec 2026)
+
+| | |
+| --- | --- |
+| Prices | 7.3 million rows, 4,452 sessions, 1 Jan 2009 to 18 Dec 2026 |
+| Securities | 3,431: 2,668 trading, 527 stopped, 236 delisted. 410 funds removed |
+| Corporate actions | 22,934 (21,114 dividends, 604 bonuses, 593 splits, 338 rights, 239 demergers or schemes, 46 inferred) |
+| Membership | monthly from mid 2009; 100 names a month are official from 2010 to Apr 2013, the rest is proxy |
+| Download | 1.9 GB, no failed requests |
+
+## Known gaps
+
+| Gap | Size |
+| --- | --- |
+| Membership proxy differs from the official Nifty 200 | 41 of today's 200 are missing from it (159 match) |
+| Proxy against official CNX 100, 2010 to 2013 | 93% of members captured on average, 90% at worst |
+| No Nifty 200 benchmark | before 3 Oct 2011 |
+| No Momentum 30 benchmark | before 7 Jul 2016 |
+| Total return is a proxy | 5 year CAGR to 30 Nov 2026: Nifty 200 11.75% (factsheet 11.51), Momentum 30 10.43% (10.09) |
+| Actions not applied | 339: 328 symbols with no prices (mostly ETFs), 8 with no matching price gap, 3 with no ratio |
+| Approximate factors | 239 demergers and schemes from market prices, 33 rights without face value, 20 rights without price (not adjusted) |
+| 2009 | no announcements; only splits and bonuses inferred from price gaps, so no dividends or rights |
+| ISIN | missing on 810,583 rows (older files), so identity there relies on symbols |
+| Not sourced yet | sector classification, 91 day T-bill or liquid fund yield |
+
 ## Terms of use: read before running the downloader
 
 Checked 19 Dec 2026.
@@ -88,7 +113,9 @@ remaining renames are merged by ISIN when their date ranges do not overlap.
 **Adjustment.** NSE's `PREVCLOSE` is not adjusted on ex-dates, so factors come from the `Bc` announcements in the
 daily PR bundle. Splits and bonuses use the announced ratio, rights use the theoretical ex-rights price, dividends go
 into `tr_close` only. Demergers have no published ratio, so the factor is the ex-date opening gap
-(`method = market_implied`). A large split or bonus is applied only if the price gap confirms it, since NSE sometimes moves or cancels an ex-date. Where there is no announcement (all of 2009), a split or bonus is inferred from the price
+(`method = market_implied`, or the close when the open missed a fall of over 40%). A truncated or ratio-less
+notice takes its ratio from the price gap (`ratio_from_price`). A large split or bonus is applied only if the price gap confirms it, since NSE sometimes moves or cancels an
+ex-date. Where there is no announcement (all of 2009), a split or bonus is inferred from the price
 gap and flagged `inferred_*`.
 
 **Membership.** The archive has no historical Nifty 200 list. Each month end, the list is the official CNX 100 members
@@ -120,3 +147,15 @@ this substitute, **which still needs approval**:
 2. Check the adjusted return across every split and bonus.
 3. List every unexplained one-day move over 25% while a stock is in the universe.
 4. Measure the membership proxy against the official lists that do exist.
+
+Results, adjusted prices against unadjusted:
+
+| Index, 2010 to May 2013 | Tracking error, % a year | Unadjusted |
+| --- | --- | --- |
+| Nifty 50 | 0.05 | 4.00 |
+| Nifty 100 | 0.03 | 3.37 |
+| Nifty 500 | 0.04 | 2.21 |
+
+All 1,197 applied splits and bonuses leave an adjusted move under 25%. 111 one-day moves over 25% remain while a stock
+is in the universe (55 falls). The largest falls are not known to be data errors, but they have not all been checked
+against news. From mid 2013 there are no index weights, so later adjustments rest on checks 2 and 3 only.

@@ -7,13 +7,17 @@ import re
 
 NUM = r"(\d+(?:\.\d+)?|\.\d+)"
 CUR = r"(?:(?:RS|RE|INR)[\s.\-]*)?"
-BONUS = re.compile(r"\bBON(?:US|S)?[\s\-:@.]*(\d+)\s*:\s*(\d+)")
+BONUS = re.compile(r"\bBON(?:US|S)?(?:\s+ISSUE)?[\s\-:@.]*(\d+)\s*:\s*(\d+)")
+# A bonus named without its ratio. Bonus debentures, preference and DVR shares do not dilute the equity price.
+BONUS_WORD = re.compile(r"\bBON(?:US)?\b")
+NOT_EQUITY_BONUS = re.compile(r"DEB|NCRPS|DVR")
 # "SPL" alone usually means a special dividend; it is a split only when followed by "<face value> TO".
 SPLIT_WORD = re.compile(r"SPLIT|SPLT|SPLIY|FV\s*S?PL(?!\w*\s*DIV)|\bFVS\b|SUB[\s\-]?DIVISION|CONSOLIDATION|"
                         r"\bSPL[\s\-.]*R[SE][\s.]*\d+(?:\.\d+)?\s*(?:/-)?\s*TO")
 SPLIT = re.compile(rf"(?:FR(?:O)?M\s*|SPLIT\s*|SPLT\s*|CONSOLIDATION\s*|DIVISION\s*)?{CUR}{NUM}\s*(?:/-)?\s*"
                    rf"(?:PER\s*(?:SHARE|SH))?\s*TO\s*{CUR}{NUM}")
-RIGHTS = re.compile(r"\b(?:RIGHTS|RGHTS|RHTS|RGTS|RIGHT)\b[\s\-:]*(\d+)\s*:\s*(\d+)")
+RIGHTS_WORD = r"(?<![A-Z])(?:RIGHTS|RGHTS|RHTS|RGTS|RIGHT|RH)(?![A-Z])"  # also matches "RH2:9"
+RIGHTS = re.compile(rf"{RIGHTS_WORD}[\s\-:]*(\d+)\s*:\s*(\d+)")
 PREMIUM = re.compile(rf"(?:PRM|PREM(?:IUM)?)[\s.@]*{CUR}{NUM}")
 DIVIDEND = re.compile(r"DIV(?!ISION)|DVD|DIVD|SPDV")
 DEMERGER = re.compile(r"DE-?MERGER|DEMERGR|\bDEMGR")
@@ -22,10 +26,11 @@ RESTRUCTURE = re.compile(r"SCHEME|ARRANGEMENT|AMALGAMATION|MERGER|CAP(?:ITAL)?\s
 
 def _dividend_text(p: str) -> str:
     """Drop the non-dividend parts of a combined purpose so their numbers are not summed."""
-    p = re.sub(r"(R[SE])\s*\.", r"\1 ", p)                # "RE.1" is one rupee, not .1
+    p = re.sub(r"\bRE\.(?=\d\d(?!\d))", "RE 0.", p)        # "RE.75" is 75 paise
+    p = re.sub(r"\b(R[SE])\.", r"\1 ", p)                  # "RE.1" is one rupee, not .1; "RE .75" stays
     p = re.sub(r"(?<=\d),(?=\d{3}\b)", "", p)               # "1,500"
     p = BONUS.sub(" ", p)
-    p = re.sub(rf"(?:RIGHTS|RGHTS|RHTS|RGTS|RIGHT)\b.*", " ", p)
+    p = re.sub(rf"{RIGHTS_WORD}.*", " ", p)
     p = re.sub(rf"(?:FV\s*SPL\w*|FVSPL\w*|SPLIT|SPLT)(?!\s*DIV).*?TO\s*{CUR}{NUM}", " ", p)
     p = re.sub(rf"(?:\bFVS\b|\bSPL(?=[\s\-.]*{CUR}{NUM}\s*(?:/-)?\s*TO)).*?TO\s*{CUR}{NUM}", " ", p)
     p = re.sub(r"\d+\s*(?:ST|ND|RD|TH)\b", " ", p)          # 2ND INTERIM
@@ -42,6 +47,8 @@ def parse_purpose(purpose: str) -> list[dict]:
         a, b = int(m[1]), int(m[2])
         if a and b:
             out.append({"kind": "bonus", "a": a, "b": b})
+    elif BONUS_WORD.search(p) and not NOT_EQUITY_BONUS.search(p):
+        out.append({"kind": "bonus_unparsed"})
     if SPLIT_WORD.search(p):
         if m := SPLIT.search(p):
             old, new = float(m[1]), float(m[2])
@@ -99,13 +106,26 @@ def implied_factor(prev_close, ex_open, min_move):
     return f if abs(f - 1) >= min_move else 1.0
 
 
+def market_factor(prev_close, ex_open, ex_close, min_move, known=1.0):
+    """(factor, method) for a demerger or scheme, net of any split or bonus on the same day.
+
+    The open is preferred. If it shows nothing but the stock still closes more than 40% down, the
+    open was not a real price for the new company, so the close is used.
+    """
+    base = prev_close * known if prev_close else prev_close
+    factor = implied_factor(base, ex_open, min_move)
+    if factor == 1.0 and base and ex_close and ex_close / base < 0.6:
+        return ex_close / base, "market_implied_from_close"
+    return factor, "market_implied"
+
+
 def confirm_ex_index(factor, opens, closes, i, window=10, tol=0.35, move_tol=0.15):
     """Index of the session whose opening gap matches a large split or bonus, else None.
 
-    NSE sometimes moves or cancels an ex-date after publishing it. Factors above 0.75 are too
+    NSE sometimes moves or cancels an ex-date after publishing it. Factors between 0.75 and 1.33 are too
     small to tell apart from an ordinary day, so they are taken as announced.
     """
-    if factor > 0.75:
+    if 0.75 < factor < 1 / 0.75:
         return i
 
     def error(j):
