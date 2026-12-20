@@ -122,6 +122,9 @@ gap and flagged `inferred_*`.
 where known (2010 to mid 2013), filled to 200 with the highest median traded value over the prior 126 sessions. It
 applies from the next session and uses no later data.
 
+Agreed on 20 Dec 2026: backtests run on this list and call it the **200 most traded** universe, not the Nifty 200.
+The Nifty 200 total return index is still the benchmark.
+
 **Benchmarks.** Official total return history sits behind niftyindices, which forbids automation. Download the CSVs by
 hand (Reports > Historical Data > Total Returns Index) into `data/manual/` and rebuild. Until then `benchmarks`
 holds a proxy, price index plus published dividend yield, labelled `proxy_price_plus_yield`.
