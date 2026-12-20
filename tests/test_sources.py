@@ -62,3 +62,12 @@ def test_manual_total_return_import(tmp_path):
     (tmp_path / "x.csv").write_text('Index Name,Date,Total Returns Index\nNIFTY 200,03 Jan 2020,"1,234.5"\n')
     out = benchmarks.read_manual(tmp_path)
     assert out.tr_close.iloc[0] == 1234.5 and out.index_name.iloc[0] == "Nifty 200"
+
+
+def test_manual_yearly_exports_are_named_by_folder_and_overlaps_count_once(tmp_path):
+    folder = tmp_path / "NIFTY200 MOMENTUM 30"
+    folder.mkdir()
+    (folder / "data.csv").write_text("Date,Total Returns Index\n31 Dec 2019,100\n01 Jan 2020,101\n")
+    (folder / "data (1).csv").write_text("Date,Total Returns Index\n01 Jan 2020,101\n02 Jan 2020,102\n")
+    out = benchmarks.read_manual(tmp_path)
+    assert list(out.tr_close) == [100, 101, 102] and set(out.index_name) == {"Nifty200 Momentum 30"}

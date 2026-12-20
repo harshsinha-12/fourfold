@@ -126,7 +126,8 @@ Agreed on 20 Dec 2026: backtests run on this list and call it the **200 most tra
 The Nifty 200 total return index is still the benchmark.
 
 **Benchmarks.** Official total return history sits behind niftyindices, which forbids automation. Download the CSVs by
-hand (Reports > Historical Data > Total Returns Index) into `data/manual/` and rebuild. Until then `benchmarks`
+hand (Reports > Historical Data > Total Returns Index, one year per file) into `data/manual/NIFTY 200/` and
+`data/manual/NIFTY200 MOMENTUM 30/`, any file names, and rebuild. Until then `benchmarks`
 holds a proxy, price index plus published dividend yield, labelled `proxy_price_plus_yield`.
 
 ## Required of the Phase 2 backtester

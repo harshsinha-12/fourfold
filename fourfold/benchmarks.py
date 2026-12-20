@@ -32,9 +32,13 @@ def tr_proxy(dates, close, div_yield):
 
 
 def read_manual(folder: Path) -> pd.DataFrame:
-    """niftyindices 'Historical Data > Total Returns Index' CSV exports."""
+    """niftyindices 'Historical Data > Total Returns Index' CSV exports.
+
+    The site allows one year per export, so many files per index are expected. A file without an
+    index name column takes it from its folder (data/manual/NIFTY 200/) or else its own name.
+    """
     frames = []
-    for path in sorted(folder.glob("*.csv")) if folder.exists() else []:
+    for path in sorted(folder.rglob("*.csv")) if folder.exists() else []:
         df = pd.read_csv(path, thousands=",")
         cols = {c.strip().lower(): c for c in df.columns}
         date = cols.get("date") or cols.get("historicaldate")
@@ -42,10 +46,13 @@ def read_manual(folder: Path) -> pd.DataFrame:
         name = cols.get("index name") or cols.get("indexname")
         if not (date and tri):
             raise ValueError(f"{path.name}: need a Date column and a Total Returns Index column")
-        label = df[name].iloc[0] if name else path.stem.replace("_", " ")
+        fallback = path.parent.name if canonical(path.parent.name) else path.stem.replace("_", " ")
+        label = df[name].iloc[0] if name else fallback
         if not canonical(label):
             raise ValueError(f"{path.name}: unknown index {label!r}")
         frames.append(pd.DataFrame({"date": pd.to_datetime(df[date], dayfirst=True, format="mixed").dt.date,
                                     "index_name": canonical(label), "tr_close": df[tri].astype(float),
                                     "source": "official_manual"}))
-    return pd.concat(frames) if frames else pd.DataFrame(columns=["date", "index_name", "tr_close", "source"])
+    if frames:
+        return pd.concat(frames).drop_duplicates(["date", "index_name"]).sort_values(["index_name", "date"])
+    return pd.DataFrame(columns=["date", "index_name", "tr_close", "source"])
