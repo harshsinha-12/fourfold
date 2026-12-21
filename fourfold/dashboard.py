@@ -31,7 +31,10 @@ figcaption {font-size:.85rem} .legend {display:flex;gap:.3rem 1rem;flex-wrap:wra
 .cols {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));column-gap:26px}
 details {padding:.75rem 0;border-bottom:1px solid var(--line)} summary {cursor:pointer;font-weight:550}
 .negative {color:#9a4f2b} footer {margin-top:3rem;border-top:1px solid var(--line);padding-top:1rem}
-@media(max-width:600px) {main {padding-top:30px} th,td {padding-right:.5rem;font-size:.86rem} nav {gap:.8rem}}
+@media(max-width:600px) {
+  main {padding-top:30px} th,td {padding-right:.5rem;font-size:.86rem} nav {gap:.8rem}
+  .wide-stat th:nth-child(3),.wide-stat td:nth-child(3) {display:none}
+}
 """
 
 
@@ -47,8 +50,8 @@ def pct(value):
     return f"{value:.1%}"
 
 
-def table(headers, rows):
-    return ('<div class="table"><table><thead><tr>' + "".join(f"<th scope='col'>{safe(x)}</th>" for x in headers)
+def table(headers, rows, class_name=""):
+    return (f'<div class="table {class_name}"><table><thead><tr>' + "".join(f"<th scope='col'>{safe(x)}</th>" for x in headers)
             + "</tr></thead><tbody>" + "".join("<tr>" + "".join(f"<td>{safe(x)}</td>" for x in row) + "</tr>"
                                              for row in rows) + "</tbody></table></div>")
 
@@ -387,7 +390,8 @@ def populated(book, refs, demo):
     return (
         '<section id="compare"><h2>Compare</h2><p class="sub">Latest valuation '
         f'{safe(book["dates"][-1])} · Random results show the median run by after-tax value.</p>'
-        + table(("Portfolio", "Value", "After exit costs and tax", "Return after costs and tax", "Worst fall"), rows)
+        + table(("Portfolio", "Value", "After exit costs and tax", "Return after costs and tax", "Worst fall"), rows,
+                "wide-stat")
         + growth_drawdown(paths, count) + '</section><section id="checks"><h2>Pass marks</h2>' + check
         + detail("Small changes and doubled costs", table(("Test", "After-tax value", "Return", "Worst fall"), changes))
         + '</section><section id="portfolios"><h2>Portfolios</h2>'
