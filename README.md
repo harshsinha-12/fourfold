@@ -1,7 +1,71 @@
 # Fourfold
 
-An AI portfolio manager for Indian stocks, on paper money. This repo holds **Phase 1: the data layer** and **Phase 2: the backtester**.
-No AI manager or broker integration yet.
+Fourfold is an AI portfolio manager for Indian stocks, using paper money. The forward test starts with its first decision on 31 Dec 2026 and its first planned fills on 1 Jan 2027. The [frozen v2 rules](docs/rules-v2.md) govern the test.
+
+## Paper trading
+
+```mermaid
+flowchart LR
+    A[NSE daily archive] --> B[Fetch new session files]
+    B --> C[Build paper Parquet data]
+    M[Manual official index CSVs] --> C
+    C --> D[Verify ledger by replay]
+    D --> E[Fill pending paper orders]
+    E --> F[Make due decisions]
+    F --> G[Append decisions and fills]
+    G --> H[Static dashboard and evidence]
+    F --> I[Five isolated Claude CLI runs]
+    I --> F
+```
+
+### Run each month
+
+1. Point Fourfold at the shared market data and pick an output location. `FOURFOLD_OUTPUT` defaults to `$FOURFOLD_DATA/fourfold`. The example keeps paper artifacts in the current worktree's ignored `data/` directory.
+2. Add the official Total Returns Index CSVs manually under `manual/NIFTY 200/` and `manual/NIFTY200 MOMENTUM 30/`. Use the Reports > Historical Data > Total Returns Index export at niftyindices, up to one year per CSV. The dashboard lists missing coverage and uses a labelled price-plus-yield estimate when daily NSE prices support it. Nifty 200 price CSVs go under `manual_price/NIFTY 200/`. Daily NSE price closes extend the market filter after the last manually imported price.
+3. Ensure the local Claude CLI has credentials available in non-interactive mode. Fourfold launches each run from an empty temporary directory with tools, customizations and session persistence disabled. The default is the fixed `claude-opus-5-5` model. For metered billing set `FOURFOLD_AI_BILLING=metered` and `FOURFOLD_AI_USD_INR` to your billing conversion rate. API-key authentication defaults to metered. Subscription sessions default to no additional per-call charge. Supply API credentials through the environment, never in Fourfold files.
+4. Run `monthly` after the month-end close and after the next session publishes its opening price, or run it every day. It uses cached NSE files, downloads missing new files through the existing rate-limited downloader, builds into a separate paper folder, verifies recorded decisions and fills, then processes new sessions in order. `monthly --offline` skips downloads and the separate rebuild and uses the latest available paper build, falling back to the base built data. If an audit stops, review the reported date and restore or investigate the input files. Keep the original ledger.
+
+```bash
+export FOURFOLD_DATA="/Users/harshsinha/VS Code/fourfold/data"
+export FOURFOLD_OUTPUT="$PWD/data/fourfold"
+
+./.venv/bin/python -m fourfold monthly
+./.venv/bin/python -m fourfold status
+open "$FOURFOLD_OUTPUT/paper/index.html"
+
+./.venv/bin/python -m fourfold demo --month 2023-11
+open "$FOURFOLD_OUTPUT/demo/2023-11/index.html"
+```
+
+The dashboard is a self-contained HTML file. The `paper/ledger.sqlite` file keeps the verified sequence, orders, fills and full Claude prompts and replies. Daily values, rankings, holdings, monthly random-run values and attribution are exported to `paper/evidence.json` after the first decision. The random runs also have decision and fill digests in the ledger. Keep the ledger private and back it up. A changed input that changes a sealed decision or fill raises an audit error and leaves the previous dashboard marked with that error.
+
+The historical demo uses one pre-2024 month, with the AI runs holding cash. The optional `ai-smoke` command makes a single CLI attempt with fictional numbers, stores the result at `demo/ai-smoke.json` and never writes to the paper ledger. `--claude-command` or `FOURFOLD_CLAUDE_COMMAND` can point to another executable for testing.
+
+### Optional macOS launchd example
+
+For a future manual setup, save this as a LaunchAgent after substituting actual paths. The example checks before the market opens and again after the daily files are normally published, in the Mac's local time zone. It assumes a logged-in user and an accessible Claude session.
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>local.fourfold.paper</string>
+  <key>WorkingDirectory</key><string>/absolute/worktree</string>
+  <key>ProgramArguments</key><array>
+    <string>/absolute/worktree/.venv/bin/python</string>
+    <string>-m</string><string>fourfold</string><string>monthly</string>
+  </array>
+  <key>EnvironmentVariables</key><dict>
+    <key>FOURFOLD_DATA</key><string>/absolute/shared/data</string>
+    <key>FOURFOLD_OUTPUT</key><string>/absolute/worktree/data/fourfold</string>
+    <key>FOURFOLD_CLAUDE_COMMAND</key><string>/absolute/path/to/claude</string>
+  </dict>
+  <key>StartCalendarInterval</key><array>
+    <dict><key>Hour</key><integer>8</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Hour</key><integer>20</integer><key>Minute</key><integer>30</integer></dict>
+  </array>
+</dict></plist>
+```
 
 ## Data flow
 
@@ -147,7 +211,7 @@ flowchart LR
 
 It needs the hand downloaded files: total return CSVs in `data/manual/` and Nifty 200 price CSVs in
 `data/manual_price/NIFTY 200/`. Results, every trade, decision, monthly ranking and random run go to
-`data/results/<period>/`. The AI manager is not built.
+`data/results/<period>/`. These historical runs use the frozen v1 engine. The recorded locked run is shown under **V1 history** in the paper dashboard.
 
 ## Validation gate
 

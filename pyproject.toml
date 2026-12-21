@@ -1,7 +1,7 @@
 [project]
 name = "fourfold"
 version = "0.1.0"
-description = "Phase 1 data layer for Fourfold, an AI portfolio manager for Indian stocks"
+description = "A paper portfolio manager for Indian stocks"
 requires-python = ">=3.11"
 dependencies = ["duckdb>=1.1", "pandas>=2.2", "pyarrow>=17", "requests>=2.32", "openpyxl>=3.1"]
 
