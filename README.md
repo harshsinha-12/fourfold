@@ -80,9 +80,8 @@ the price as it traded (share price cap, whole-share fills, circuit locks) use `
 | --- | --- |
 | Membership proxy differs from the official Nifty 200 | 41 of today's 200 are missing from it (159 match) |
 | Proxy against official CNX 100, 2010 to 2013 | 93% of members captured on average, 90% at worst |
-| No Nifty 200 benchmark | before 3 Oct 2011 |
-| No Momentum 30 benchmark | before 7 Jul 2016 |
-| Total return is a proxy | 5 year CAGR to 30 Nov 2026: Nifty 200 11.75% (factsheet 11.51), Momentum 30 10.43% (10.09) |
+| Official total return | needs manual CSVs. With them: Nifty 200 2009 to 2026, Momentum 30 2020 to 2026, both equal to the factsheet over 5 years |
+| Momentum 30 proxy is poor | 2020 to 2023: 29.13% a year against an official 25.47. Use `official_manual` rows wherever they exist |
 | Actions not applied | 339: 328 symbols with no prices (mostly ETFs), 8 with no matching price gap, 3 with no ratio |
 | Approximate factors | 239 demergers and schemes from market prices, 33 rights without face value, 20 rights without price (not adjusted) |
 | 2009 | no announcements; only splits and bonuses inferred from price gaps, so no dividends or rights |
