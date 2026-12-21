@@ -1,0 +1,264 @@
+import datetime as dt
+import json
+import shlex
+import sqlite3
+import sys
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from fourfold import ai, config, paper, paper_data
+from fourfold.engine import Position, START_CASH
+from fourfold.forward import PaperPortfolio, long_term
+from fourfold.ledger import Ledger, LedgerError
+from fourfold.market import Market, Params
+from fourfold.together import Groups, Together
+
+
+def example(end=paper.FIRST_FILL, stocks=20):
+    dates = list(pd.bdate_range(end=paper.FIRST, periods=300).date)
+    dates += list(pd.bdate_range(start=paper.FIRST_FILL, end=end).date)
+    rng = np.random.default_rng(2026)
+    drift = np.linspace(.001, .002, stocks)
+    close = 100 * np.cumprod(1 + rng.normal(drift, .009, (len(dates), stocks)), axis=0)
+    index = 1000 * 1.0003 ** np.arange(len(dates))
+    return Market(dates, [f"PRIVATE-{j:02}" for j in range(stocks)], close.copy(), close * 1.02,
+                  close * .98, close.copy(), close * 0 + 2e8, close.copy(), close.copy(), {},
+                  [(0, set(range(stocks)))], index, ["Sector 1"] * stocks, forward=True)
+
+
+def test_pairwise_groups_residual_and_no_lookahead():
+    m = example(stocks=4)
+    t = m.pos[paper.FIRST]
+    rng = np.random.default_rng(5)
+    x, y = rng.normal(0, .012, (2, 126))
+    trend = m.index_price[t - 125:t + 1] / m.index_price[t - 126:t]
+    daily = trend[:, None] + np.array([x, x + y, y, x]).T
+    m.total[t - 126:t + 1] = np.vstack([np.ones(4), np.cumprod(daily, axis=0)])
+    m.history[t, 3] = 126
+    g = Groups(m, t, .4)
+    assert list(g.group(0, range(4))) == [0, 1]
+    assert list(g.group(1, range(4))) == [0, 1, 2]
+    assert list(g.group(2, range(4))) == [1, 2]
+    assert g.budget(0, {1: 23}, 100, 10, Together()) == 0
+    assert g.budget(0, {1: 20}, 100, 10, Together()) == 5
+    worth = {0: 160, 1: 160, 2: 80}
+    assert list(g.trims(worth, [2, 2, 1, 1], 1000, Together())) == [(0, 30), (1, 30), (2, 30)]
+    m.total[-1] *= np.arange(1, 5)
+    m.index_price[-1] *= 3
+    m._cache.clear()
+    assert list(Groups(m, t, .4).group(1, range(4))) == [0, 1, 2]
+
+
+@pytest.mark.parametrize("raw", [
+    '{"actions": [], "actions": []}', '{"actions": [{"stock":"Stock Q","action":"buy","weight":0.1,"reason":"X"}]}',
+    '{"actions": [{"stock":"Stock A","action":"buy","weight":NaN,"reason":"X"}]}',
+    '{"actions": [{"stock":"Stock A","action":"buy","weight":true,"reason":"X"}]}',
+    '{"actions": [{"stock":"Stock A","action":"sell","weight":0.1,"reason":"X"}]}',
+    '```json\n{"actions":[]}\n```',
+])
+def test_ai_invalid_is_hold(raw):
+    actions, error = ai.parse(raw, {"Stock A": 1}, {}, {1})
+    assert actions == []
+    assert error
+
+
+@pytest.mark.parametrize("tamper", [
+    "DROP TRIGGER no_event_update; UPDATE events SET data='{}' WHERE seq=1",
+    "DROP TRIGGER no_event_delete; DELETE FROM events WHERE seq=2",
+])
+def test_ledger_detects_edit_and_truncation(tmp_path, tamper):
+    path = tmp_path / "ledger.sqlite"
+    with Ledger(path) as ledger:
+        ledger.append("decision", "2026-12-31", {"buy": 5})
+        ledger.append("session", "2027-01-01", {"fills": 4})
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            ledger.db.execute("UPDATE events SET data='{}'")
+        ledger.db.rollback()
+        ledger.db.executescript(tamper)
+    with pytest.raises(LedgerError, match="integrity failure"):
+        Ledger(path)
+
+
+def test_ai_enforces_limit_at_next_open_and_pending_sale(tmp_path):
+    m = example()
+    t = m.pos[paper.FIRST]
+    rank = m.rank(t, Params()).order
+    p = PaperPortfolio(m, Params(), Together(level=.999), manager=True)
+    p.ever_bought = True
+    p.advance(t, t, False)
+
+    def reply(inputs):
+        actions = [{"stock": s, "action": "buy", "weight": 1, "reason": "Strong trend"} for s in inputs["stocks"]]
+        return {"raw": json.dumps({"actions": actions}), "error": None, "cost": 0}
+
+    orders = p.decide_paper(t, reply)["orders"]
+    assert len(orders) == 3  # All names share a sector capped at 30%.
+    assert [order[1] for order in orders] == [m.ids[j] for j in rank[:3]]
+    m.open[t + 1, rank[0]] = 25_000
+    p.advance(t + 1, t, False)
+    assert rank[0] not in p.held
+    assert len(p.held) == 2
+    assert p.cash >= 0
+    assert all(h.shares * m.open[t + 1, j] <= START_CASH * .10 for j, h in p.held.items())
+
+
+def fake_cli(tmp_path):
+    script = tmp_path / "fake claude.py"
+    script.write_text("""
+import json
+import os
+import sys
+
+assert not os.listdir(".")
+assert sys.argv[sys.argv.index("--tools") + 1] == ""
+assert sys.argv[sys.argv.index("--model") + 1] == "claude-opus-5-5"
+assert "--safe-mode" in sys.argv and "--strict-mcp-config" in sys.argv
+inputs = sys.stdin.read()
+assert "PRIVATE-" not in inputs and "2026" not in inputs
+data = json.loads(inputs)
+name = next(iter(data["stocks"]))
+result = {"actions": [{"stock": name, "action": "buy", "weight": 1, "reason": "<demo rationale>"}]}
+print(json.dumps({"result": json.dumps(result), "total_cost_usd": 0.10}))
+""")
+    return shlex.join([sys.executable, str(script)])
+
+
+def test_monthly_workflow_is_idempotent_and_detects_a_rebuilt_fill(tmp_path, monkeypatch):
+    m = example()
+    calls = []
+    original = ai.invoke
+
+    def invoke(prompt, command):
+        calls.append(prompt)
+        return original(prompt, command)
+
+    monkeypatch.setattr(ai, "invoke", invoke)
+    monkeypatch.setenv("FOURFOLD_AI_BILLING", "metered")
+    monkeypatch.setenv("FOURFOLD_AI_USD_INR", "85")
+    monkeypatch.setattr(config, "MANUAL", tmp_path / "manual")
+    monkeypatch.setattr(config, "DATA", tmp_path)
+    monkeypatch.setattr(config, "RAW", tmp_path / "raw")
+    monkeypatch.setattr(paper_data, "load", lambda *args, **kwargs: (m, pd.DataFrame(
+        columns=["source", "index_name", "date", "close", "div_yield"])))
+    downloads, builds = [], []
+    monkeypatch.setattr(paper_data, "incremental", downloads.append)
+    monkeypatch.setattr(paper_data, "build_current", lambda folder: builds.append(folder) or folder)
+    command = fake_cli(tmp_path)
+    paper.monthly(tmp_path, paper.FIRST_FILL, command=command)
+    path = tmp_path / "paper" / "ledger.sqlite"
+    html = (path.parent / "index.html").read_text()
+    assert "&lt;demo rationale&gt;" in html and "Momentum 30" in html and "too early" in html
+    with Ledger(path) as ledger:
+        head = ledger.head
+        replies = [reply for (kind, _), reply in ledger.entries.items() if kind == "reply"]
+        assert len(replies) == 5 and all(reply["cost"] == 8.5 and not reply["error"] for reply in replies)
+        assert paper.V2 in ledger.entries["session", str(paper.FIRST_FILL)]["fills"]
+    paper.monthly(tmp_path, paper.FIRST_FILL, command=command)
+    with Ledger(path) as ledger:
+        assert ledger.head == head
+    assert len(calls) == 5 and downloads == [paper.FIRST_FILL] * 2 and len(builds) == 2
+
+    m.open[-1] *= 1.01
+    with pytest.raises(LedgerError, match="changed session"):
+        paper.monthly(tmp_path, paper.FIRST_FILL, command=command)
+    with Ledger(path) as ledger:
+        assert ledger.head == head
+    assert "Audit stopped" in (path.parent / "index.html").read_text()
+    assert len(calls) == 5
+
+
+def test_waiting_and_replay_no_lookahead_before_first_fill(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "MANUAL", tmp_path / "manual")
+    monkeypatch.setattr(config, "DATA", tmp_path)
+    paper.monthly(tmp_path, paper.FIRST - dt.timedelta(days=1), offline=True)
+    assert "waiting for first decision" in paper.status(tmp_path)
+    assert "Waiting for first decision" in (tmp_path / "paper" / "index.html").read_text()
+    m = example()
+    path = tmp_path / "decisions.sqlite"
+    with Ledger(path) as ledger:
+        before = example(paper.FIRST)
+        paper.replay(before, ledger, demo=True, runs=2)
+        orders = ledger.entries["decision", str(paper.FIRST)]
+        m.close[-1] *= 2
+        m.total[-1] *= 5
+        m.adj[-1] *= 7
+        m.index_price[-1] *= 10
+        paper.replay(m, ledger, demo=True, runs=2)
+        assert ledger.entries["decision", str(paper.FIRST)] == orders
+        assert len(orders["portfolios"]) == 27
+        assert "weekly decisions" in ledger.entries["weekly", str(paper.FIRST)]["portfolios"]
+
+
+def test_benchmark_price_fallback_and_no_later_yield(tmp_path, monkeypatch):
+    d = list(pd.bdate_range("2026-12-29", "2027-01-04").date)
+    monkeypatch.setattr(config, "DATA", tmp_path)
+    folder = tmp_path / "manual_price" / "NIFTY 200"
+    folder.mkdir(parents=True)
+    (folder / "2026.csv").write_text(f"Date,Close\n{d[0]:%d/%m/%Y},100\n")
+    benchmark = pd.DataFrame({"date": d, "source": "proxy_price_plus_yield", "index_name": "Nifty 200",
+                              "close": [22, 101, 102, 103, 104], "div_yield": [np.nan] * 4 + [5]})
+    np.testing.assert_equal(paper_data.price_index(d, benchmark), [100, 101, 102, 103, 104])
+    manual = pd.DataFrame({"date": [d[1], d[-1]], "index_name": "Nifty 200", "tr_close": [200, 211]})
+    rows, last = paper_data.total_return(benchmark, "Nifty 200", d, manual)
+    assert last == d[-1]
+    assert rows[d[2]] == (pytest.approx(200 * 102 / 101), "price + yield proxy")
+    assert rows[d[-1]] == (211, "official")
+
+
+def test_forward_fractional_basis_and_calendar_tax():
+    m = example(stocks=1)
+    t = m.pos[paper.FIRST_FILL]
+    p = PaperPortfolio(m, Params())
+    p.held[0] = Position(4, 700, paper.FIRST)
+    m.events[t] = {0: (0.75, 0, 200)}
+    p.apply_events(t)
+    assert p.held[0].shares == 5 and p.held[0].cost == 700 and p.cash == pytest.approx(START_CASH + 50)
+    assert not long_term(dt.date(2023, 3, 1), dt.date(2024, 3, 1))
+    assert long_term(dt.date(2024, 2, 29), dt.date(2025, 3, 1))
+
+
+def test_pass_marks_wait_for_36_completed_months_and_preserve_early_fail():
+    months = [paper.FIRST, *pd.date_range("2027-01-01", periods=36, freq="ME").date]
+
+    def track(return_):
+        t = paper.Track()
+        for i, day in enumerate(months):
+            value = START_CASH * (1 + i / 36 * return_)
+            t.mark(value)
+            t.save(day, value, value, True)
+        return t
+
+    tracks = {**{name: track(.30) for name in paper.CHANGES}, paper.V2: track(.50), paper.DOUBLE: track(.35),
+              **{name: track(.60) for name in paper.AI_NAMES},
+              **{f"{name}, doubled costs": track(.45) for name in paper.AI_NAMES}}
+    refs = {f: {"track": track(.20), "rows": [(d, 200_000, "official") for d in months],
+                "gaps": []} for f in paper.paper_data.FUNDS}
+    pools = {name: [track(.4), track(.45)] for name in paper.POOL_NAMES}
+    report = {"months": months[:-1], "tracks": tracks, "random": pools}
+    assert paper.score(report, refs)["status"] == "too early"
+    report["months"] = months
+    result = paper.score(report, refs)
+    assert result["status"] == result["ai_status"] == "PASS"
+    assert result["small_changes_won"] == 15
+    tracks[paper.V2].monthly[months[1]]["fall"] = .11
+    assert "early drawdown limit" in paper.score(report, refs)["status"]
+    refs["Nifty 200 fund"]["rows"][1] = (months[1], 200_000, "price + yield proxy")
+    result = paper.score(report, refs)
+    assert result["provisional_early_fail"] == [months[1]]
+    assert result["status"] == "awaiting official benchmark coverage"
+
+
+def test_weekly_close_can_precede_confirmation_of_the_month(tmp_path):
+    jan = dt.date(2027, 1, 29)
+    feb = dt.date(2027, 2, 1)
+    with Ledger(tmp_path / "ledger.sqlite") as ledger:
+        paper.replay(example(jan), ledger, demo=True, runs=2)
+        assert ("weekly", str(jan)) in ledger.entries
+        assert ("decision", str(jan)) not in ledger.entries
+        paper.replay(example(jan), ledger, demo=True, runs=2, through=feb)
+        assert ("decision", str(jan)) in ledger.entries
+        paper.replay(example(feb), ledger, demo=True, runs=2)
+        assert ("session", str(feb)) in ledger.entries
+        assert len([k for k in ledger.entries if k[0] == "prompt"]) == 10
