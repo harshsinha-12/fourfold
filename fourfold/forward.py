@@ -20,6 +20,11 @@ def long_term(bought, sold):
     return sold > anniversary
 
 
+def coarse(x):
+    """Six decimals for sealed scores: later back-adjustments move the last digits."""
+    return None if x is None else round(x, 6)
+
+
 class PaperPortfolio(Portfolio):
     def __init__(self, market, params, together=None, manager=False, **kwargs):
         super().__init__(market, params, **kwargs)
@@ -149,8 +154,8 @@ class PaperPortfolio(Portfolio):
             "stock_limit": MAX_STOCKS,
             "new_stock_limit": MAX_NEW if self.ever_bought else MAX_STOCKS,
             "stocks": {
-                label: {"rank": ranking.rank.get(j), "score": ranking.score.get(j),
-                        "annual_volatility": ranking.vol.get(j), "above_average": ranking.above_sma.get(j),
+                label: {"rank": ranking.rank.get(j), "score": coarse(ranking.score.get(j)),
+                        "annual_volatility": coarse(ranking.vol.get(j)), "above_average": ranking.above_sma.get(j),
                         "holding_weight": held.get(j, 0), "within_price_limit": j in candidates}
                 for label, j in labels.items()
             },
@@ -158,6 +163,7 @@ class PaperPortfolio(Portfolio):
         return inputs, labels, held, candidates
 
     def decide_paper(self, t, get_reply=None, proposals=None):
+        """get_reply(inputs, labels) -> (stored reply, the labels that reply was asked with)."""
         m, p, day = self.m, self.p, self.m.dates[t]
         ranking = m.rank(t, p)
         total = self.value(t)
@@ -172,7 +178,9 @@ class PaperPortfolio(Portfolio):
         if self.manager:
             if proposals is None:
                 prompt, labels, held, candidates = self.prompt(t, ranking, allowed)
-                reply = get_reply(prompt)
+                reply, labels = get_reply(prompt, {name: self.m.ids[j] for name, j in labels.items()})
+                column = {s: j for j, s in enumerate(self.m.ids)}
+                labels = {name: column[s] for name, s in labels.items() if s in column}
                 actions, invalid = ai.parse(reply["raw"], labels, held, candidates)
                 cost = reply["cost"]
                 invalid = reply["error"] or invalid
@@ -289,7 +297,7 @@ class PaperPortfolio(Portfolio):
             # Reserve full decision budgets for concentration when checking subsequent buys.
             worth[j] = budget
             reason = reasons.get(j, "random" if self.pool else f"rank {ranking.rank[j]}")
-            orders.append(Order("buy", j, amount=budget, reason=reason))
+            orders.append(Order("buy", j, amount=round(budget, 2), reason=reason))
         self.orders = orders
         self.out.counts[t] = (ordinary_exits, sum(o.side == "buy" for o in orders))
         if self.record:

@@ -12,7 +12,7 @@ import numpy as np
 from . import ai, benchmarks, config as c, costs, paper_data, download
 from .backtest import FUND_FEE, PERTURBATIONS, RANDOM_RUNS
 from .engine import START_CASH
-from .forward import PaperPortfolio, long_term
+from .forward import PaperPortfolio, coarse, long_term
 from .ledger import Ledger, LedgerError, digest, exclusive, stable
 from .market import Params
 from .together import Together
@@ -48,6 +48,11 @@ def period_ends(dates, t, through=None):
     week = (following.isocalendar()[:2] != day.isocalendar()[:2] or (following == day and day.weekday() >= 4)
             or (through is not None and through.isocalendar()[:2] != day.isocalendar()[:2]
                 and 0 < (through - day).days <= 4))
+    month_end = day.replace(day=calendar.monthrange(day.year, day.month)[1])
+    if following == day and not month and (month_end - day).days <= 4:
+        # This may turn out to be the month's last session, which ranks the new month's stock
+        # list. Sealing a weekly decision on the old list would contradict the next run.
+        week = False
     return month, week
 
 
@@ -73,8 +78,15 @@ class Track:
             self.monthly[day] = self.latest
 
 
-def check_entry(ledger, kind, key, data, replay=False):
+def check_entry(ledger, kind, key, data, replay=False, accept=None):
+    """Seal a record, or check the rebuilt one against it. accept is the owner's reason for
+    taking corrected data: the original stays and the correction is appended beside it."""
     old = ledger.entries.get((kind, key))
+    revisions = 0
+    while ("revision", f"{kind}/{key}/{revisions + 1}") in ledger.entries:
+        revisions += 1
+    if revisions:
+        old = ledger.entries["revision", f"{kind}/{key}/{revisions}"]["record"]
     if old is None:
         if replay:
             raise LedgerError(f"Missing prior {kind} record for {key}")
@@ -82,13 +94,18 @@ def check_entry(ledger, kind, key, data, replay=False):
         ledger.append(kind, key, dict(data, recorded_at=recorded))
         return
     replayed = {name: value for name, value in old.items() if name != "recorded_at"}
+    if accept and digest(replayed) != digest(stable(data)):
+        ledger.append("revision", f"{kind}/{key}/{revisions + 1}", {
+            "reason": accept, "record": data,
+            "recorded_at": dt.datetime.now(ZoneInfo("Asia/Kolkata")).isoformat(timespec="seconds")})
+        return
     if digest(replayed) != digest(stable(data)):
         changed = [name for name in sorted(set(replayed) | set(data))
                    if digest(replayed.get(name)) != digest(stable(data.get(name)))]
         raise LedgerError(f"Rebuilt data changed {kind} {key}: {', '.join(changed)}. Recorded ledger retained.")
 
 
-def replay(m, ledger, first=FIRST, command=None, runs=RANDOM_RUNS, demo=False, through=None):
+def replay(m, ledger, first=FIRST, command=None, runs=RANDOM_RUNS, demo=False, through=None, accept=None):
     if first not in m.pos:
         if m.dates[-1] >= first:
             raise LedgerError(f"Missing first decision session {first}")
@@ -96,7 +113,8 @@ def replay(m, ledger, first=FIRST, command=None, runs=RANDOM_RUNS, demo=False, t
             raise LedgerError("Market data ends before the recorded paper ledger")
         return None
     i = m.pos[first]
-    if not demo and i + 1 < len(m.dates) and m.dates[i + 1] != FIRST_FILL:
+    # NSE may be shut on 1 January, so the first fill is the next session, whenever it is.
+    if not demo and i + 1 < len(m.dates) and (m.dates[i + 1] - first).days > 7:
         raise LedgerError(f"Expected first fill session {FIRST_FILL}; check the archive for a missing session")
     sealed = {dt.date.fromisoformat(key) for kind, key in ledger.entries if kind == "session"}
     decisions = {dt.date.fromisoformat(key) for kind, key in ledger.entries if kind == "decision"}
@@ -143,7 +161,7 @@ def replay(m, ledger, first=FIRST, command=None, runs=RANDOM_RUNS, demo=False, t
             "random_fills": digest(stable(fills[len(entries):])),
             "fund_fills": {name: {"allocation": START_CASH, "basis": "first session closing TRI"}
                            for name in paper_data.FUNDS} if t == i + 1 else {},
-        }, replay=day < watermark)
+        }, replay=day < watermark, accept=accept)
 
         if (day in decisions and not month) or (day in weekly and not week_order):
             raise LedgerError(f"Previously recorded decision date {key} is no longer a period end")
@@ -161,8 +179,8 @@ def replay(m, ledger, first=FIRST, command=None, runs=RANDOM_RUNS, demo=False, t
                 if not (week_order if p.p.weekly else month):
                     continue
                 if name in AI_NAMES:
-                    def reply(inputs, name=name):
-                        return ai.request(ledger, f"{key}/{name}", inputs, command, prior, demo)
+                    def reply(inputs, labels, name=name):
+                        return ai.request(ledger, f"{key}/{name}", inputs, command, prior, demo, labels, accept)
                     result = p.decide_paper(t, reply)
                 elif p.manager:
                     base = entries[name.removesuffix(", doubled costs")]
@@ -176,17 +194,18 @@ def replay(m, ledger, first=FIRST, command=None, runs=RANDOM_RUNS, demo=False, t
                 pool_decisions = [[p.decide_paper(t) for p in ps] for ps in pools.values()]
             else:
                 pool_decisions = []
-            ranking = {name: digest(stable([row for row in entries[name].out.rankings if row[0] == day]))
+            ranking = {name: digest([(stock, rank, coarse(score), coarse(vol), above)
+                                     for d, stock, rank, score, vol, above in entries[name].out.rankings if d == day])
                        for name in output}
             for name in tuple(output):
                 if entries[name].p.weekly:
                     check_entry(ledger, "weekly", key, {"portfolios": {name: output.pop(name)},
-                                                        "rankings": {name: ranking.pop(name)}})
+                                                        "rankings": {name: ranking.pop(name)}}, accept=accept)
             if month:
                 check_entry(ledger, "decision", key,
                             {"portfolios": output, "rankings": ranking,
                              "fund_decisions": {name: "buy and hold" for name in paper_data.FUNDS} if t == i else {},
-                             "random_decisions": digest(stable(pool_decisions))})
+                             "random_decisions": digest(stable(pool_decisions))}, accept=accept)
 
         for p in a:
             p.current = p.value(t)
@@ -296,7 +315,7 @@ def output_root():
     return Path(os.environ.get("FOURFOLD_OUTPUT", c.DATA / "fourfold")).resolve()
 
 
-def monthly(root, as_of=None, offline=False, command=None):
+def monthly(root, as_of=None, offline=False, command=None, accept=None):
     from . import dashboard
     as_of = as_of or today()
     folder = root / "paper"
@@ -324,7 +343,7 @@ def monthly(root, as_of=None, offline=False, command=None):
                     if any((c.RAW / download.bhav_source(d)[1]).exists()
                            for d in download.days(m.dates[-1] + dt.timedelta(days=1), as_of)):
                         through = None
-                    book = replay(m, ledger, command=command, through=through)
+                    book = replay(m, ledger, command=command, through=through, accept=accept)
                     references = funds(book, bench, benchmarks.read_manual(c.MANUAL)) if book else {}
                 dashboard.write(folder, book, references, as_of)
         except LedgerError as error:

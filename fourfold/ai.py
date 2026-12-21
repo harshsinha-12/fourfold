@@ -125,16 +125,18 @@ def unwrap(reply):
         return "", 0.0, f"Invalid CLI reply: {error}"
 
 
-def request(ledger, key, inputs, command, replay, demo=False):
+def request(ledger, key, inputs, command, replay, demo=False, labels=None, accept=None):
     prompt = canonical(inputs)
     logging = {"model": MODEL, "system": SYSTEM, "prompt": prompt}
     old = ledger.entries.get(("prompt", key))
     reply = ledger.entries.get(("reply", key))
     if old is not None:
-        if any(old[k] != v for k, v in logging.items()):
+        changed = any(old[k] != v for k, v in logging.items())
+        if changed and not accept:
             raise LedgerError(f"Rebuilt inputs changed the AI prompt for {key}")
+        labels = old.get("labels", labels)
         if reply is not None:
-            return reply
+            return reply, labels
         if replay:
             raise LedgerError(f"Missing recorded AI reply for {key}")
         output = {"stdout": "", "stderr": "Interrupted after request was saved; holding", "returncode": 125}
@@ -149,9 +151,9 @@ def request(ledger, key, inputs, command, replay, demo=False):
         rate = float(os.environ.get("FOURFOLD_AI_USD_INR", "0")) if metered == "metered" and not demo else 0.0
         if not demo and metered == "metered" and (not math.isfinite(rate) or rate <= 0):
             raise ValueError("Set FOURFOLD_AI_USD_INR to the billing conversion rate for metered calls")
-        ledger.append("prompt", key, dict(logging, rupees_per_dollar=rate))
+        ledger.append("prompt", key, dict(logging, rupees_per_dollar=rate, labels=labels))
         output = ({"stdout": "", "stderr": "DEMO: no call", "returncode": 125}
                   if demo else invoke(prompt, command))
     raw, usd, error = unwrap(output)
     ledger.append("reply", key, dict(output, raw=raw, cost=usd * rate, error=error))
-    return ledger.entries["reply", key]
+    return ledger.entries["reply", key], labels

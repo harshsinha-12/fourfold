@@ -89,9 +89,9 @@ def test_ai_enforces_limit_at_next_open_and_pending_sale(tmp_path):
     p.ever_bought = True
     p.advance(t, t, False)
 
-    def reply(inputs):
+    def reply(inputs, labels):
         actions = [{"stock": s, "action": "buy", "weight": 1, "reason": "Strong trend"} for s in inputs["stocks"]]
-        return {"raw": json.dumps({"actions": actions}), "error": None, "cost": 0}
+        return {"raw": json.dumps({"actions": actions}), "error": None, "cost": 0}, labels
 
     orders = p.decide_paper(t, reply)["orders"]
     assert len(orders) == 3  # All names share a sector capped at 30%.
@@ -255,15 +255,62 @@ def test_pass_marks_wait_for_36_completed_months_and_preserve_early_fail():
     assert result["status"] == "awaiting official benchmark coverage"
 
 
-def test_weekly_close_can_precede_confirmation_of_the_month(tmp_path):
+def test_month_end_friday_waits_for_confirmation_before_any_decision(tmp_path):
     jan = dt.date(2027, 1, 29)
     feb = dt.date(2027, 2, 1)
     with Ledger(tmp_path / "ledger.sqlite") as ledger:
         paper.replay(example(jan), ledger, demo=True, runs=2)
-        assert ("weekly", str(jan)) in ledger.entries
+        assert ("session", str(jan)) in ledger.entries
+        assert ("weekly", str(jan)) not in ledger.entries  # 31 Dec is the first day, not this one
         assert ("decision", str(jan)) not in ledger.entries
         paper.replay(example(jan), ledger, demo=True, runs=2, through=feb)
         assert ("decision", str(jan)) in ledger.entries
         paper.replay(example(feb), ledger, demo=True, runs=2)
         assert ("session", str(feb)) in ledger.entries
         assert len([k for k in ledger.entries if k[0] == "prompt"]) == 10
+
+
+def test_stable_ids_survive_a_rename_and_keep_reused_symbols_apart():
+    from fourfold import paper_data
+
+    def table(current):
+        return pd.DataFrame({"security_id": [current, "ABC"], "symbols": [f"OLD,{current}", "OLD"],
+                             "first_date": [dt.date(2010, 1, 1), dt.date(2020, 1, 1)]})
+
+    before, after = paper_data.stable_ids(table("NEW")), paper_data.stable_ids(table("NEWER"))
+    assert before["NEW"] == after["NEWER"] == "OLD"
+    assert before["ABC"] == "OLD@2020-01-01"
+
+
+def test_a_correction_is_refused_until_accepted_and_the_original_is_kept():
+    with Ledger(":memory:") as ledger:
+        paper.check_entry(ledger, "session", "d", {"price": 1})
+        with pytest.raises(LedgerError):
+            paper.check_entry(ledger, "session", "d", {"price": 2})
+        paper.check_entry(ledger, "session", "d", {"price": 2}, accept="NSE corrected the file")
+        paper.check_entry(ledger, "session", "d", {"price": 2})
+        assert ledger.entries["session", "d"]["price"] == 1
+        assert ledger.entries["revision", "session/d/1"]["reason"] == "NSE corrected the file"
+
+
+def test_sector_survives_the_new_isin_a_split_brings():
+    reference = pd.DataFrame({"ISIN Code": ["INE066F01020", "INE002A01018"], "Industry": ["Capital Goods", None]})
+    before, after = ["INE066F01012"], ["INE066F01012", "INE066F01020"]
+    assert paper_data.sectors(reference, [before, after, ["INE002A01018"]]) == ["Capital Goods", "Capital Goods", None]
+
+
+def test_weekly_decision_waits_while_the_month_end_is_undetermined():
+    friday = dt.date(2023, 12, 29)
+    days = [friday - dt.timedelta(days=1), friday]
+    assert paper.period_ends(days, 1) == (False, False)
+    assert paper.period_ends(days, 1, through=friday) == (False, False)
+    assert paper.period_ends(days, 1, through=dt.date(2024, 1, 1)) == (True, True)
+    assert paper.period_ends([*days, dt.date(2024, 1, 1)], 1) == (True, True)
+    mid_month = dt.date(2023, 12, 15)
+    assert paper.period_ends([mid_month], 0) == (False, True)
+
+
+def test_money_uses_indian_digit_grouping():
+    from fourfold.dashboard import money
+    cases = {0: "₹0", 999: "₹999", 1000: "₹1,000", 287386: "₹2,87,386", 12345678: "₹1,23,45,678", -5000: "-₹5,000"}
+    assert {k: money(k) for k in cases} == cases

@@ -11,6 +11,8 @@ def main():
     ap.add_argument("--end", type=dt.date.fromisoformat)
     ap.add_argument("--offline", action="store_true", help="monthly: use built data and skip live downloads")
     ap.add_argument("--month", default="2023-11", help="demo month (YYYY-MM, before 2024)")
+    ap.add_argument("--accept-revision", metavar="REASON",
+                    help="monthly: take corrected data that changes a sealed record; the original is kept")
     ap.add_argument("--claude-command", help="Claude CLI executable and optional arguments")
     args = ap.parse_args()
     if args.period and args.command != "backtest":
@@ -23,7 +25,8 @@ def main():
             if args.command == "status":
                 print(paper.status(root))
             elif args.command == "monthly":
-                paper.monthly(root, offline=args.offline, command=args.claude_command)
+                paper.monthly(root, offline=args.offline, command=args.claude_command,
+                              accept=args.accept_revision)
             elif args.command == "demo":
                 paper.demo(root, args.month)
             else:

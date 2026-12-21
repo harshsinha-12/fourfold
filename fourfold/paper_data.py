@@ -22,7 +22,9 @@ def incremental(as_of, fetcher=None):
     cached = sorted(f.root.glob("bhav/*/*.zip"))
     start = parse.file_date(cached[-1]) - dt.timedelta(days=download.MISS_GRACE_DAYS) if cached else c.START
     for name, url in download.REFERENCE.items():
-        f.fetch(c.ARCHIVE + url, f"reference/{name}")
+        # Renames must be picked up. Sector and face value files stay as first downloaded, so that
+        # a later edit to them cannot change past decisions.
+        f.fetch(c.ARCHIVE + url, f"reference/{name}", refresh=name == "symbolchange.csv")
     recent = set(download.days(start, as_of))
     for item in cached:
         day = parse.file_date(item)
@@ -73,6 +75,30 @@ def month_confirmed(day, through):
     return through is not None and day <= month_end < through and (month_end - day).days <= 4
 
 
+def stable_ids(securities):
+    """security_id -> the first symbol the security ever traded under.
+
+    security_id is the latest symbol, so a rename would otherwise rewrite every recorded decision.
+    A later, unrelated user of the same first symbol gets its first date appended.
+    """
+    table = securities.assign(first=securities["symbols"].str.split(",").str[0])
+    table = table.sort_values(["first", "first_date", "security_id"])
+    later = table["first"].duplicated()
+    keys = table["first"].where(~later, table["first"] + "@" + table["first_date"].astype(str))
+    return dict(zip(table["security_id"], keys))
+
+
+def sectors(reference, isins):
+    """Industry per security, matched on the ISIN's issuer prefix.
+
+    A split gives a share a new ISIN. Matching the whole number would make a past decision's
+    sector depend on whether data after the split had been read yet.
+    """
+    known = reference.dropna(subset=["Industry"])
+    labels = dict(zip(known["ISIN Code"].str[:7], known["Industry"]))
+    return [next((labels[i[:7]] for i in own if i[:7] in labels), None) for own in isins]
+
+
 def load(built, start, end, require_bundles=False, confirm_through=None, recorded_months=()):
     since = start - dt.timedelta(days=560)
     where = [("date", ">=", since), ("date", "<=", end)]
@@ -92,7 +118,10 @@ def load(built, start, end, require_bundles=False, confirm_through=None, recorde
             dates = [d for d in dates if d < stop]
             raw = raw[raw["date"] < stop]
     last = dates[-1]
+    keys = stable_ids(pd.read_parquet(built / "securities.parquet"))
+    raw["security_id"] = raw["security_id"].map(keys)
     members = pd.read_parquet(built / "membership.parquet")
+    members["security_id"] = members["security_id"].map(keys)
     members = members[(members["source"] != "official_current_list") & members["as_of"].isin(dates)]
     if not (month_confirmed(last, confirm_through) or last in recorded_months):
         members = members[members["as_of"] != last]
@@ -106,8 +135,10 @@ def load(built, start, end, require_bundles=False, confirm_through=None, recorde
     raw = raw[raw["security_id"].isin(mapping)]
     adjusted = pd.read_parquet(built / "adjusted.parquet", columns=["date", "security_id", "adj_close", "tr_close"],
                                filters=[("date", ">=", since), ("date", "<=", last)])
+    adjusted["security_id"] = adjusted["security_id"].map(keys)
     adjusted = adjusted[adjusted["security_id"].isin(mapping)]
     events = pd.read_parquet(built / "corporate_actions.parquet")
+    events["security_id"] = events["security_id"].map(keys)
     events = events[events["security_id"].isin(mapping) & events["ex_date"].between(dates[0], last)]
 
     def wide(frame, col, ffill=False):
@@ -116,9 +147,8 @@ def load(built, start, end, require_bundles=False, confirm_through=None, recorde
 
     pos = {d: i for i, d in enumerate(dates)}
     ref = pd.read_csv(c.RAW / "reference" / "ind_nifty500list.csv")
-    labels = dict(zip(ref["ISIN Code"], ref["Industry"].where(ref["Industry"].notna(), None)))
     isin = raw.dropna(subset=["isin"]).sort_values("date").groupby("security_id")["isin"].unique()
-    sector = [next((labels[i] for i in isin.get(s, []) if i in labels), None) for s in ids]
+    sector = sectors(ref, [isin.get(s, []) for s in ids])
     bench = pd.read_parquet(built / "benchmarks.parquet")
     bench = bench[bench["date"] <= last]
     index = price_index(dates)
@@ -129,6 +159,8 @@ def load(built, start, end, require_bundles=False, confirm_through=None, recorde
                                                         e.div_factor) for e in events.itertuples()]),
                       [(pos[d], set(group["security_id"].map(mapping))) for d, group in members.groupby("as_of")],
                       index, sector, forward=True)
+    # Records use the permanent id; the dashboard shows the symbol a stock trades under now.
+    m.names = {key: symbol for symbol, key in keys.items()}
     return m, bench
 
 

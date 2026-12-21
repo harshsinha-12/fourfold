@@ -43,7 +43,12 @@ def safe(value):
 
 
 def money(value):
-    return "₹" + f"{value:,.0f}"
+    """Rupees with Indian digit grouping: 287386 -> ₹2,87,386."""
+    digits = f"{abs(value):.0f}"
+    head, tail = digits[:-3], digits[-3:]
+    while head:
+        head, tail = head[:-2], head[-2:] + "," + tail
+    return ("-" if value < 0 and digits != "0" else "") + "₹" + tail
 
 
 def pct(value):
@@ -178,6 +183,7 @@ def monthly_grid(track, months):
 
 def portfolio_view(book, name, references):
     p = book["entries"][name]
+    symbol_of = lambda stock: getattr(p.m, "names", {}).get(stock, stock)
     count = len(book["months"]) - 1
     track = book["tracks"][name]
     last = book["dates"][-1]
@@ -194,14 +200,15 @@ def portfolio_view(book, name, references):
         attr.append((stock, profit, data["charges"], data["tax"]))
         attr_sector[p.m.sector[j] or "Unclassified"] += profit
     nav = p.current
-    groups = [(str(day), pct(row["largest"]["weight"]), ", ".join(row["largest"]["stocks"]) or "Cash")
+    groups = [(str(day), pct(row["largest"]["weight"]), ", ".join(map(symbol_of, row["largest"]["stocks"])) or "Cash")
               for day, row in book["reports"][name] if row["largest"]]
     decisions = [(day, stock or "", action, reason) for day, stock, action, reason in reversed(p.out.decisions)]
     for day, data in book["reports"][name]:
         decisions.extend((day, "", "note", note) for note in data["notes"])
         decisions.extend((day, stock, "AI rationale", reason) for stock, reason in data["reasons"].items())
     decisions.sort(key=lambda row: row[0], reverse=True)
-    trades = [(d, s, a, n, money(price), money(fee), why) for d, s, a, n, price, fee, why in reversed(p.out.trades)]
+    decisions = [(day, symbol_of(stock), action, reason) for day, stock, action, reason in decisions]
+    trades = [(d, symbol_of(s), a, n, money(price), money(fee), why) for d, s, a, n, price, fee, why in reversed(p.out.trades)]
     counter = [(day, actual - no_trade) for _, day, no_trade, actual in p.out.counterfactual]
     index = references["Nifty 200 fund"]["track"]
     rolling = []
@@ -214,7 +221,7 @@ def portfolio_view(book, name, references):
             f'<p>Cash {money(p.cash)} · Charges {money(sum(x[2] for x in attr))} · Tracked tax '
             f'{money(sum(x[3] for x in attr))} · Model costs {money(p.model_cost)}</p>'
             + ('<p class="sub">No stock holdings at this close.</p>' if not hold else '<div class="cols">'
-               + table(("Stock", "Shares", "Weight"), [(s, n, pct(n * close / nav)) for s, n, close in hold])
+               + table(("Stock", "Shares", "Weight"), [(symbol_of(s), n, pct(n * close / nav)) for s, n, close in hold])
                + table(("Sector", "Weight"), [(s, pct(v / nav)) for s, v in sorted(sectors.items())]) + '</div>')
             + (detail("Largest together group at each decision", table(("Date", "Weight at decision close", "Stocks"),
                                                                       reversed(groups))) if groups else "")
@@ -222,7 +229,7 @@ def portfolio_view(book, name, references):
                                                      trades) if trades else "<p>Waiting for fills.</p>")
             + (detail("Realised gains for financial-year tax",
                       table(("Date", "Stock", "Shares", "Tax basis", "Gain", "Term"),
-                            [(d, s, n, money(basis), money(gain), "Long" if long else "Short")
+                            [(d, symbol_of(s), n, money(basis), money(gain), "Long" if long else "Short")
                              for d, s, n, basis, gain, long in reversed(p.out.realizations)]))
                if p.out.realizations else "")
             + detail("Decisions and reasons", table(("Date", "Stock", "Action", "Reason"), decisions))
@@ -235,7 +242,7 @@ def portfolio_view(book, name, references):
                      rank_follow(book, p) +
                      '<p>Attribution uses marked holdings, sales, purchases, dividends, booked charges and tracked tax.</p>'
                      + table(("Stock", "Contribution", "Charges", "Tracked tax"),
-                             [(s, money(v), money(f), money(t)) for s, v, f, t in sorted(attr, key=lambda r: -r[1])])
+                             [(symbol_of(s), money(v), money(f), money(t)) for s, v, f, t in sorted(attr, key=lambda r: -r[1])])
                      + table(("Sector", "Contribution"), [(s, money(v)) for s, v in sorted(attr_sector.items())]))
             + '</article>')
 
