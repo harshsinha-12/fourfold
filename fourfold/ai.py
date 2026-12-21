@@ -1,4 +1,5 @@
 """One isolated, tool-free Claude invocation for a paper decision."""
+import functools
 import json
 import math
 import os
@@ -103,20 +104,6 @@ def invoke(prompt, command=None):
             return {"stdout": "", "stderr": str(error), "returncode": 126}
 
 
-def require_login():
-    """A reply is sealed for good, so stop before asking if the default CLI cannot answer at all."""
-    executable = shutil.which("claude")
-    env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT")}
-    try:
-        ready = executable and subprocess.run([executable, "auth", "status"], capture_output=True,
-                                              timeout=60, env=env).returncode == 0
-    except (OSError, subprocess.TimeoutExpired):
-        ready = False
-    if not ready:
-        raise RuntimeError("Claude CLI is missing or logged out. Run `claude auth login`, then run monthly again; "
-                           "no AI decision has been recorded.")
-
-
 def unwrap(reply):
     """The CLI envelope carries the text reply and the metering estimate."""
     try:
@@ -137,6 +124,16 @@ def unwrap(reply):
         if reply["returncode"]:
             return "", 0.0, f"Claude exited with status {reply['returncode']}"
         return "", 0.0, f"Invalid CLI reply: {error}"
+
+
+@functools.lru_cache(maxsize=None)
+def require_working_cli():
+    """A reply is sealed for good, so ask one throwaway question first. Catches a missing or
+    logged-out CLI, a bad API key, an empty balance, a retired model and no network."""
+    error = unwrap(invoke("Reply with the word OK.", None))[2]
+    if error:
+        raise RuntimeError(f"Claude cannot answer ({error}). Check the login or API key, then run monthly again; "
+                           "no AI decision has been recorded.")
 
 
 def request(ledger, key, inputs, command, replay, demo=False, labels=None, accept=None):
@@ -166,7 +163,7 @@ def request(ledger, key, inputs, command, replay, demo=False, labels=None, accep
         if not demo and metered == "metered" and (not math.isfinite(rate) or rate <= 0):
             raise ValueError("Set FOURFOLD_AI_USD_INR to the billing conversion rate for metered calls")
         if not demo and command is None and not os.environ.get("FOURFOLD_CLAUDE_COMMAND"):
-            require_login()
+            require_working_cli()
         ledger.append("prompt", key, dict(logging, rupees_per_dollar=rate, labels=labels))
         output = ({"stdout": "", "stderr": "DEMO: no call", "returncode": 125}
                   if demo else invoke(prompt, command))

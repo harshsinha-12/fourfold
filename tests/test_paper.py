@@ -322,6 +322,6 @@ def test_logged_out_cli_stops_before_an_ai_decision_is_sealed(tmp_path, monkeypa
     monkeypatch.delenv("FOURFOLD_AI_BILLING", raising=False)
     monkeypatch.setattr(ai.shutil, "which", lambda name: None)
     with Ledger(tmp_path / "ledger.sqlite") as ledger:
-        with pytest.raises(RuntimeError, match="logged out"):
+        with pytest.raises(RuntimeError, match="cannot answer"):
             ai.request(ledger, "2026-12-31/AI manager 1", {"stocks": {}}, None, False)
         assert not ledger.entries

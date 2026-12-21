@@ -360,7 +360,8 @@ def populated(book, refs, demo):
             paths[name] = [(d, median(book["random"][pool], d)["value"]) for d in months]
             metrics[name] = median(book["random"][pool])
     rows = [(name, money(r["value"]), money(r["net"]), pct(r["return"]), pct(r["fall"])) if r else
-            (name, "Awaiting data", "", "", "") for name, r in metrics.items()]
+            (name, "Awaiting data", "", "", "")
+            for name, r in sorted(metrics.items(), key=lambda item: -item[1]["net"] if item[1] else float("inf"))]
     scat = {name: [(r["fall"], r["return"])] for name, r in metrics.items() if r}
     markers = ""
     for pool, tracks in book["random"].items():
@@ -396,7 +397,7 @@ def populated(book, refs, demo):
                        + monthly_grid(data["track"], months) + '</article>')
     return (
         '<section id="compare"><h2>Compare</h2><p class="sub">Latest valuation '
-        f'{safe(book["dates"][-1])} · Random results show the median run by after-tax value.</p>'
+        f'{safe(book["dates"][-1])} · Ranked by value after exit costs and tax. Random results show the median run.</p>'
         + table(("Portfolio", "Value", "After exit costs and tax", "Return after costs and tax", "Worst fall"), rows,
                 "wide-stat")
         + growth_drawdown(paths, count) + '</section><section id="checks"><h2>Pass marks</h2>' + check

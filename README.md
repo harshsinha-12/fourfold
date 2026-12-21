@@ -41,31 +41,17 @@ The dashboard is a self-contained HTML file. The `paper/ledger.sqlite` file keep
 
 The historical demo uses one pre-2024 month, with the AI runs holding cash. The optional `ai-smoke` command makes a single CLI attempt with fictional numbers, stores the result at `demo/ai-smoke.json` and never writes to the paper ledger. `--claude-command` or `FOURFOLD_CLAUDE_COMMAND` can point to another executable for testing.
 
-### Optional macOS launchd example
+### Autopilot on macOS
 
-For a future manual setup, save this as a LaunchAgent after substituting actual paths. The example checks before the market opens and again after the daily files are normally published, in the Mac's local time zone. It assumes a logged-in user and an accessible Claude session.
-
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>Label</key><string>local.fourfold.paper</string>
-  <key>WorkingDirectory</key><string>/absolute/worktree</string>
-  <key>ProgramArguments</key><array>
-    <string>/absolute/worktree/.venv/bin/python</string>
-    <string>-m</string><string>fourfold</string><string>monthly</string>
-  </array>
-  <key>EnvironmentVariables</key><dict>
-    <key>FOURFOLD_DATA</key><string>/absolute/shared/data</string>
-    <key>FOURFOLD_OUTPUT</key><string>/absolute/worktree/data/fourfold</string>
-    <key>FOURFOLD_CLAUDE_COMMAND</key><string>/absolute/path/to/claude</string>
-  </dict>
-  <key>StartCalendarInterval</key><array>
-    <dict><key>Hour</key><integer>8</integer><key>Minute</key><integer>30</integer></dict>
-    <dict><key>Hour</key><integer>20</integer><key>Minute</key><integer>30</integer></dict>
-  </array>
-</dict></plist>
+```bash
+scripts/install-autorun.sh          # daily at 08:30 and 21:00
+scripts/autorun.sh                  # the same run, by hand
+scripts/install-autorun.sh remove
 ```
+
+A run that was missed while the Mac slept happens on wake. A powered-off Mac catches up at the next slot. Failures raise a notification and are logged to `~/Library/Logs/fourfold.log`. The ledger is copied to `~/fourfold-backups/` after each run.
+
+To use an API key instead of the Claude subscription, create `~/.config/fourfold/env` with mode 600, holding `ANTHROPIC_API_KEY=...` and `FOURFOLD_AI_USD_INR=...` (your rupees per dollar). Model costs are then charged to the AI portfolios. Index Total Returns CSVs are still added by hand. Until then the two funds use a labelled estimate.
 
 ## Data flow
 
