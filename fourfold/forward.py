@@ -20,12 +20,17 @@ def long_term(bought, sold):
     return sold > anniversary
 
 
+PAPER_CASH = 250_000.0  # per competitor, forward test only; the v1 backtest keeps START_CASH
+
+
 def coarse(x):
     """Six decimals for sealed scores: later back-adjustments move the last digits."""
     return None if x is None else round(x, 6)
 
 
 class PaperPortfolio(Portfolio):
+    start_cash = PAPER_CASH
+
     def __init__(self, market, params, together=None, manager=False, **kwargs):
         super().__init__(market, params, **kwargs)
         self.track_fills = self.preserve_action_basis = True

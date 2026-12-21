@@ -9,8 +9,8 @@ import pandas as pd
 import pytest
 
 from fourfold import ai, config, download, paper, paper_data
-from fourfold.engine import Position, START_CASH
-from fourfold.forward import PaperPortfolio, long_term
+from fourfold.engine import Position
+from fourfold.forward import PAPER_CASH, PaperPortfolio, long_term
 from fourfold.ledger import Ledger, LedgerError
 from fourfold.market import Market, Params
 from fourfold.together import Groups, Together
@@ -101,7 +101,7 @@ def test_ai_enforces_limit_at_next_open_and_pending_sale(tmp_path):
     assert rank[0] not in p.held
     assert len(p.held) == 2
     assert p.cash >= 0
-    assert all(h.shares * m.open[t + 1, j] <= START_CASH * .10 for j, h in p.held.items())
+    assert all(h.shares * m.open[t + 1, j] <= PAPER_CASH * .10 for j, h in p.held.items())
 
 
 def fake_cli(tmp_path):
@@ -219,7 +219,7 @@ def test_forward_fractional_basis_and_calendar_tax():
     p.held[0] = Position(4, 700, paper.FIRST)
     m.events[t] = {0: (0.75, 0, 200)}
     p.apply_events(t)
-    assert p.held[0].shares == 5 and p.held[0].cost == 700 and p.cash == pytest.approx(START_CASH + 50)
+    assert p.held[0].shares == 5 and p.held[0].cost == 700 and p.cash == pytest.approx(PAPER_CASH + 50)
     assert not long_term(dt.date(2023, 3, 1), dt.date(2024, 3, 1))
     assert long_term(dt.date(2024, 2, 29), dt.date(2025, 3, 1))
 
@@ -230,7 +230,7 @@ def test_pass_marks_wait_for_36_completed_months_and_preserve_early_fail():
     def track(return_):
         t = paper.Track()
         for i, day in enumerate(months):
-            value = START_CASH * (1 + i / 36 * return_)
+            value = PAPER_CASH * (1 + i / 36 * return_)
             t.mark(value)
             t.save(day, value, value, True)
         return t
@@ -238,7 +238,7 @@ def test_pass_marks_wait_for_36_completed_months_and_preserve_early_fail():
     tracks = {**{name: track(.30) for name in paper.CHANGES}, paper.V2: track(.50), paper.DOUBLE: track(.35),
               **{name: track(.60) for name in paper.AI_NAMES},
               **{f"{name}, doubled costs": track(.45) for name in paper.AI_NAMES}}
-    refs = {f: {"track": track(.20), "rows": [(d, 200_000, "official") for d in months],
+    refs = {f: {"track": track(.20), "rows": [(d, 250_000, "official") for d in months],
                 "gaps": []} for f in paper.paper_data.FUNDS}
     pools = {name: [track(.4), track(.45)] for name in paper.POOL_NAMES}
     report = {"months": months[:-1], "tracks": tracks, "random": pools}
@@ -249,7 +249,7 @@ def test_pass_marks_wait_for_36_completed_months_and_preserve_early_fail():
     assert result["small_changes_won"] == 15
     tracks[paper.V2].monthly[months[1]]["fall"] = .11
     assert "early drawdown limit" in paper.score(report, refs)["status"]
-    refs["Nifty 200 fund"]["rows"][1] = (months[1], 200_000, "price + yield proxy")
+    refs["Nifty 200 fund"]["rows"][1] = (months[1], 250_000, "price + yield proxy")
     result = paper.score(report, refs)
     assert result["provisional_early_fail"] == [months[1]]
     assert result["status"] == "awaiting official benchmark coverage"
@@ -325,3 +325,14 @@ def test_logged_out_cli_stops_before_an_ai_decision_is_sealed(tmp_path, monkeypa
         with pytest.raises(RuntimeError, match="cannot answer"):
             ai.request(ledger, "2026-12-31/AI manager 1", {"stocks": {}}, None, False)
         assert not ledger.entries
+
+
+def test_every_forward_competitor_starts_with_two_and_a_half_lakh(tmp_path):
+    from fourfold.engine import START_CASH
+    assert PAPER_CASH == 250_000 and START_CASH == 200_000  # v1 history keeps its own capital
+    with Ledger(tmp_path / "ledger.sqlite") as ledger:
+        book = paper.replay(example(dt.date(2026, 12, 31)), ledger, demo=True, runs=2)
+        assert {p.cash for p in book["entries"].values()} == {PAPER_CASH}
+        everyone = [*book["tracks"].values(), *(t for ts in book["random"].values() for t in ts)]
+        assert {t.latest["value"] for t in everyone} == {PAPER_CASH}
+        assert ledger.entries["decision", "2026-12-31"]

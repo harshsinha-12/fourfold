@@ -75,6 +75,8 @@ def decision_days(dates: list, weekly: bool) -> set:
 
 
 class Portfolio:
+    start_cash = START_CASH
+
     def __init__(self, market: Market, params: Params, cost_mult=1.0, cash_rate=0.0, pool=None, counts=None,
                  seed=0, record=True):
         """pool/counts select a random run: "top30" or "all", copying another run's trade counts."""
@@ -84,13 +86,13 @@ class Portfolio:
         self.record = self.track_fills = record
         self.preserve_action_basis = False
         self.record_realizations = False
-        self.cash = START_CASH
+        self.cash = self.start_cash
         self.held: dict[int, Position] = {}
         self.orders: list[Order] = []
         self.tax = costs.GainsTax()
         self.tax_due = 0.0
         self.year = None
-        self.peak, self.blocked_until = START_CASH, None
+        self.peak, self.blocked_until = self.start_cash, None
         self.ever_bought = False
         self.last_trade: dict[int, int] = {}
         self.out = Result()

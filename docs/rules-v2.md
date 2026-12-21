@@ -36,11 +36,18 @@ shares, rounded down, after ordinary sells and stock trims and before buys.
 | Timing | Decide at month end, fill next session's open, 0.1% slippage |
 | Buy and sell | Buy rank 15 or better above the 200 day average. Sell below rank 30 or under the average |
 | Market filter | No new buys while Nifty 200 is below its 200 day average |
-| Limits | Rs 2 lakh, 15 stocks, 10% each (trim above 12.5% to 10%), 30% per sector, 5 new buys a month |
+| Limits | Rs 2.5 lakh (amended, see below), 15 stocks, 10% each (trim above 12.5% to 10%), 30% per sector, 5 new buys a month |
 | Brake | 15% below peak: no new buys for 4 weeks |
 | Money | Same charges and capital gains tax, 30% slab on dividends, idle cash 0% |
 
 All other definitions are as in docs/rules.md, section 12.
+
+## Amendment 1: starting capital (21 Dec 2026)
+
+The owner changed starting capital from Rs 2 lakh to **Rs 2.5 lakh per competitor**: version 2, the version 1 control,
+each AI run, both index funds, both random tests and the small-change variations. It was made before the first decision,
+with an empty ledger, so the 36 month clock is unchanged. All percentage limits and pass marks stay as written. The
+Rs 20,000 share price cap and the tax exemption stay in rupees. Version 1's backtest results were run with Rs 2 lakh.
 
 ## Pass marks
 

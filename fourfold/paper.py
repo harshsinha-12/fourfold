@@ -11,8 +11,7 @@ import numpy as np
 
 from . import ai, benchmarks, config as c, costs, paper_data, download
 from .backtest import FUND_FEE, PERTURBATIONS, RANDOM_RUNS
-from .engine import START_CASH
-from .forward import PaperPortfolio, coarse, long_term
+from .forward import PAPER_CASH, PaperPortfolio, coarse, long_term
 from .ledger import Ledger, LedgerError, digest, exclusive, stable
 from .market import Params
 from .together import Together
@@ -57,13 +56,13 @@ def period_ends(dates, t, through=None):
 
 
 def snapshot(value, net, peak, fall):
-    return {"value": float(value), "net": float(net), "return": float(net / START_CASH - 1),
+    return {"value": float(value), "net": float(net), "return": float(net / PAPER_CASH - 1),
             "fall": float(fall), "drawdown": float(1 - value / peak)}
 
 
 class Track:
     def __init__(self):
-        self.peak = START_CASH
+        self.peak = PAPER_CASH
         self.fall = 0.0
         self.monthly = {}
         self.latest = None
@@ -159,7 +158,7 @@ def replay(m, ledger, first=FIRST, command=None, runs=RANDOM_RUNS, demo=False, t
                                   for (name, p), rows in zip(entries.items(), fills)
                                   if any(row[2] == "sell" for row in rows)},
             "random_fills": digest(stable(fills[len(entries):])),
-            "fund_fills": {name: {"allocation": START_CASH, "basis": "first session closing TRI"}
+            "fund_fills": {name: {"allocation": PAPER_CASH, "basis": "first session closing TRI"}
                            for name in paper_data.FUNDS} if t == i + 1 else {},
         }, replay=day < watermark, accept=accept)
 
@@ -228,8 +227,8 @@ def funds(book, bench, manual):
         first_fill = dates[0] if dates else None
         baseline = points.get(first_fill)
         track = Track()
-        track.save(first, START_CASH, START_CASH, True)
-        rows = [(first, START_CASH, "cash before first fill")]
+        track.save(first, PAPER_CASH, PAPER_CASH, True)
+        rows = [(first, PAPER_CASH, "cash before first fill")]
         gaps = []
         for day in dates:
             point = points.get(day)
@@ -237,8 +236,8 @@ def funds(book, bench, manual):
                 gaps.append(day)
                 continue
             annual_fee = (1 - FUND_FEE) ** ((day - first_fill).days / 365.25)
-            value = START_CASH * point[0] / baseline[0] * annual_fee
-            gain = max(0, value - START_CASH)
+            value = PAPER_CASH * point[0] / baseline[0] * annual_fee
+            gain = max(0, value - PAPER_CASH)
             long = long_term(first_fill, day)
             tax = (costs.LTCG * max(0, gain - costs.LTCG_EXEMPT) if long else costs.STCG * gain) * costs.CESS
             track.mark(value)
@@ -252,7 +251,7 @@ def funds(book, bench, manual):
 
 def cagr(row, first, end):
     years = (end - first).days / 365.25
-    return (max(row["net"], 1) / START_CASH) ** (1 / years) - 1
+    return (max(row["net"], 1) / PAPER_CASH) ** (1 / years) - 1
 
 
 def score(book, references):

@@ -6,7 +6,7 @@ from collections import defaultdict
 import numpy as np
 
 from . import config as c, paper
-from .engine import START_CASH
+from .forward import PAPER_CASH
 from .ledger import canonical, stable
 
 COLORS = ("#254f40", "#975933", "#465a76", "#8f5474", "#506758", "#5f6443",
@@ -129,7 +129,7 @@ def history():
                              for label, result in results["checks"].items())
     return ('<section id="history"><h2>Version 1 history</h2>'
             '<p class="alert"><strong>Locked test verdict: FAIL.</strong> Recorded 21 Dec 2026 under the frozen v1 rules.</p>'
-            '<p>Annual returns after costs and tax. This history is separate from forward paper trading.</p>'
+            '<p>Annual returns after costs and tax. This history used ₹2,00,000 and is separate from forward paper trading.</p>'
             + (table(("Period", "From", "Through", "Cash yield", "Rules", "Nifty 200", "Momentum 30", "Worst fall",
                       "Verdict"), rows) if rows else "<p>Historical result files unavailable in this data folder.</p>")
             + (detail("Locked test pass marks", table(("Cash yield", "Mark", "Result"), marks)) if marks else "")
@@ -145,7 +145,7 @@ def median(track_list, day=None):
 def growth_drawdown(series, count):
     falls = {}
     for name, points in series.items():
-        peak, rows = START_CASH, []
+        peak, rows = PAPER_CASH, []
         for day, value in points:
             peak = max(peak, value)
             rows.append((day, value / peak - 1))
@@ -283,14 +283,14 @@ def evidence(folder, book, refs):
 def write(folder, book, refs, as_of, demo=False):
     title = "Fourfold · DEMO" if demo else "Fourfold"
     header = (f'<header><p class="sub">{"HISTORICAL DEMO · PAPER MONEY" if demo else "PAPER TRADING · INDIA"}</p>'
-              f'<h1>{title}</h1><p class="sub">Report date {as_of} · Starting capital ₹2,00,000 per portfolio</p></header>')
+              f'<h1>{title}</h1><p class="sub">Report date {as_of} · Starting capital {money(PAPER_CASH)} per portfolio</p></header>')
     nav = ('<nav aria-label="Views"><a href="#compare">Compare</a><a href="#portfolios">Portfolios</a>'
            '<a href="#checks">Pass marks</a><a href="#history">V1 history</a></nav>')
     if book is None:
         content = ('<section id="compare"><h2>Waiting for first decision</h2>'
                    f'<p>First decision {paper.FIRST} · First planned fill {paper.FIRST_FILL}</p>'
                    + table(("Portfolio", "Starting value", "Return after costs and tax", "Worst fall"),
-                           [(name, money(START_CASH), "Pending", "Pending") for name in paper.PUBLIC])
+                           [(name, money(PAPER_CASH), "Pending", "Pending") for name in paper.PUBLIC])
                    + '</section><section id="portfolios"><h2>Portfolios</h2><p>Holdings, trades and reasons will appear '
                    'after the first decision and fills.</p></section><section id="checks"><h2>Pass marks</h2>'
                    '<p class="status">too early · 0 of 36 completed months</p>'
