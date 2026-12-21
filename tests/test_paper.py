@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from fourfold import ai, config, paper, paper_data
+from fourfold import ai, config, download, paper, paper_data
 from fourfold.engine import Position, START_CASH
 from fourfold.forward import PaperPortfolio, long_term
 from fourfold.ledger import Ledger, LedgerError
@@ -199,7 +199,12 @@ def test_benchmark_price_fallback_and_no_later_yield(tmp_path, monkeypatch):
     (folder / "2026.csv").write_text(f"Date,Close\n{d[0]:%d/%m/%Y},100\n")
     benchmark = pd.DataFrame({"date": d, "source": "proxy_price_plus_yield", "index_name": "Nifty 200",
                               "close": [22, 101, 102, 103, 104], "div_yield": [np.nan] * 4 + [5]})
-    np.testing.assert_equal(paper_data.price_index(d, benchmark), [100, 101, 102, 103, 104])
+    monkeypatch.setattr(config, "RAW", tmp_path / "raw")
+    for day, close in zip(d[:-1], [22, 101, 102, 103]):
+        path = config.RAW / download.ind_source(day)[1]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"Index Name,Closing Index Value,Div Yield\nNifty 200,{close},1\n")
+    np.testing.assert_equal(paper_data.price_index(d), [100, 101, 102, 103, np.nan])
     manual = pd.DataFrame({"date": [d[1], d[-1]], "index_name": "Nifty 200", "tr_close": [200, 211]})
     rows, last = paper_data.total_return(benchmark, "Nifty 200", d, manual)
     assert last == d[-1]

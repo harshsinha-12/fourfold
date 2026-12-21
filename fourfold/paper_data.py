@@ -48,7 +48,9 @@ def build_current(folder):
     manifest = [[str(p), p.stat().st_mtime_ns, p.stat().st_size] for p in sorted(paths)]
     pointer = folder / "build.json"
     old = json.loads(pointer.read_text()) if pointer.exists() else None
-    if old and old["inputs"] == manifest and (folder / old["folder"]).is_dir():
+    generation = old["folder"] if old else ""
+    local = generation.startswith("built-") and Path(generation).name == generation
+    if local and old["inputs"] == manifest and (folder / generation).is_dir():
         return folder / old["folder"]
     stage = Path(tempfile.mkdtemp(prefix="built-", dir=folder))
     try:
@@ -59,8 +61,8 @@ def build_current(folder):
     except BaseException:
         shutil.rmtree(stage)
         raise
-    if old and old["folder"].startswith("built-"):
-        shutil.rmtree(folder / old["folder"], ignore_errors=True)
+    if local:
+        shutil.rmtree(folder / generation, ignore_errors=True)
     return stage
 
 
@@ -119,7 +121,7 @@ def load(built, start, end, require_bundles=False, confirm_through=None, recorde
     sector = [next((labels[i] for i in isin.get(s, []) if i in labels), None) for s in ids]
     bench = pd.read_parquet(built / "benchmarks.parquet")
     bench = bench[bench["date"] <= last]
-    index = price_index(dates, bench)
+    index = price_index(dates)
     close = wide(raw, "close")
     m = market.Market(dates, ids, wide(raw, "open"), wide(raw, "high"), wide(raw, "low"), close,
                       wide(raw, "value"), wide(adjusted, "adj_close", True), wide(adjusted, "tr_close", True),
@@ -130,15 +132,21 @@ def load(built, start, end, require_bundles=False, confirm_through=None, recorde
     return m, bench
 
 
-def price_index(dates, bench):
+def price_index(dates):
     files = c.DATA / "manual_price" / "NIFTY 200"
     manual = market.index_prices() if any(files.glob("*.csv")) else pd.Series(dtype=float)
-    daily = bench[(bench["source"] == "proxy_price_plus_yield") & (bench["index_name"] == "Nifty 200")]
-    daily = daily.set_index("date")["close"].dropna()
-    # The proxy table's close column is the published price close. Its TRI is never the market filter.
-    if len(manual):
-        daily = daily[daily.index > manual.index.max()].combine_first(manual)
-    return daily.reindex(dates).to_numpy(float)
+    closes = manual.to_dict()
+    manual_end = manual.index.max() if len(manual) else dt.date.min
+    for day in dates:
+        if day <= manual_end:
+            continue
+        path = c.RAW / download.ind_source(day)[1]
+        if path.exists():
+            frame = parse.read_ind_close(path, day)
+            values = frame.loc[frame["index_name"].map(benchmarks.canonical) == "Nifty 200", "close"].dropna()
+            if len(values):
+                closes[day] = float(values.iloc[0])
+    return np.array([closes.get(day, np.nan) for day in dates], dtype=float)
 
 
 def total_return(bench, index, dates, manual):
