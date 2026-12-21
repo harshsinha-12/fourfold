@@ -314,3 +314,14 @@ def test_money_uses_indian_digit_grouping():
     from fourfold.dashboard import money
     cases = {0: "₹0", 999: "₹999", 1000: "₹1,000", 287386: "₹2,87,386", 12345678: "₹1,23,45,678", -5000: "-₹5,000"}
     assert {k: money(k) for k in cases} == cases
+
+
+def test_logged_out_cli_stops_before_an_ai_decision_is_sealed(tmp_path, monkeypatch):
+    monkeypatch.delenv("FOURFOLD_CLAUDE_COMMAND", raising=False)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("FOURFOLD_AI_BILLING", raising=False)
+    monkeypatch.setattr(ai.shutil, "which", lambda name: None)
+    with Ledger(tmp_path / "ledger.sqlite") as ledger:
+        with pytest.raises(RuntimeError, match="logged out"):
+            ai.request(ledger, "2026-12-31/AI manager 1", {"stocks": {}}, None, False)
+        assert not ledger.entries

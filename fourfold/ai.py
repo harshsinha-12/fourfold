@@ -103,6 +103,20 @@ def invoke(prompt, command=None):
             return {"stdout": "", "stderr": str(error), "returncode": 126}
 
 
+def require_login():
+    """A reply is sealed for good, so stop before asking if the default CLI cannot answer at all."""
+    executable = shutil.which("claude")
+    env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT")}
+    try:
+        ready = executable and subprocess.run([executable, "auth", "status"], capture_output=True,
+                                              timeout=60, env=env).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        ready = False
+    if not ready:
+        raise RuntimeError("Claude CLI is missing or logged out. Run `claude auth login`, then run monthly again; "
+                           "no AI decision has been recorded.")
+
+
 def unwrap(reply):
     """The CLI envelope carries the text reply and the metering estimate."""
     try:
@@ -151,6 +165,8 @@ def request(ledger, key, inputs, command, replay, demo=False, labels=None, accep
         rate = float(os.environ.get("FOURFOLD_AI_USD_INR", "0")) if metered == "metered" and not demo else 0.0
         if not demo and metered == "metered" and (not math.isfinite(rate) or rate <= 0):
             raise ValueError("Set FOURFOLD_AI_USD_INR to the billing conversion rate for metered calls")
+        if not demo and command is None and not os.environ.get("FOURFOLD_CLAUDE_COMMAND"):
+            require_login()
         ledger.append("prompt", key, dict(logging, rupees_per_dollar=rate, labels=labels))
         output = ({"stdout": "", "stderr": "DEMO: no call", "returncode": 125}
                   if demo else invoke(prompt, command))
