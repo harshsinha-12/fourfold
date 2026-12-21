@@ -336,3 +336,23 @@ def test_every_forward_competitor_starts_with_two_and_a_half_lakh(tmp_path):
         everyone = [*book["tracks"].values(), *(t for ts in book["random"].values() for t in ts)]
         assert {t.latest["value"] for t in everyone} == {PAPER_CASH}
         assert ledger.entries["decision", "2026-12-31"]
+
+
+def test_api_key_calls_the_api_and_charges_list_price(monkeypatch):
+    from types import SimpleNamespace as NS
+    seen = {}
+
+    def create(**request):
+        seen.update(request)
+        return NS(content=[NS(type="thinking"), NS(type="text", text='{"actions":[]}')], stop_reason=seen["stop"],
+                  model=ai.MODEL, usage=NS(input_tokens=2000, output_tokens=500))
+
+    monkeypatch.delenv("FOURFOLD_CLAUDE_COMMAND", raising=False)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.setattr(ai.anthropic, "Anthropic", lambda **kwargs: NS(messages=NS(create=create)))
+    seen["stop"] = "end_turn"
+    raw, usd, error = ai.unwrap(ai.invoke("numbers"))
+    assert (raw, error) == ('{"actions":[]}', None) and usd == pytest.approx(0.018)
+    assert seen["model"] == ai.MODEL and "tools" not in seen
+    seen["stop"] = "refusal"
+    assert ai.unwrap(ai.invoke("numbers"))[2]

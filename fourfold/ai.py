@@ -1,4 +1,5 @@
-"""One isolated, tool-free Claude invocation for a paper decision."""
+"""One isolated, tool-free Claude call for a paper decision: the Anthropic API when
+ANTHROPIC_API_KEY is set, otherwise the local Claude CLI."""
 import functools
 import json
 import math
@@ -8,6 +9,8 @@ import shlex
 import shutil
 import subprocess
 import tempfile
+
+import anthropic
 
 from .ledger import LedgerError, canonical
 
@@ -20,6 +23,16 @@ holdings with a lower target weight; omitted names hold. Use short reasons and n
 10% per new holding, and 5 new stocks per month after the initial portfolio. Purchases are
 subject to the market filter, cash, price, brake, sector and pairwise together caps. Mandatory
 trims and taxes are applied separately. Use no external context or tools."""
+
+
+USD_PER_MTOK = (4.0, 20.0)  # Opus 5.5 input and output list price, checked 21 Dec 2026
+REPLY_SCHEMA = {
+    "type": "object", "additionalProperties": False, "required": ["actions"],
+    "properties": {"actions": {"type": "array", "items": {
+        "type": "object", "additionalProperties": False, "required": ["stock", "action", "weight", "reason"],
+        "properties": {"stock": {"type": "string"}, "action": {"type": "string", "enum": ["buy", "sell", "hold"]},
+                       "weight": {"type": "number"}, "reason": {"type": "string"}}}}},
+}
 
 
 def unique(pairs):
@@ -67,8 +80,27 @@ def parse(raw, labels, held, eligible):
         return [], str(error)
 
 
+def api_invoke(prompt):
+    """Return the same shape as a CLI run, so that both paths are recorded and read alike."""
+    try:
+        reply = anthropic.Anthropic(timeout=300).messages.create(
+            model=MODEL, max_tokens=16000, system=SYSTEM, messages=[{"role": "user", "content": prompt}],
+            output_config={"effort": "medium", "format": {"type": "json_schema", "schema": REPLY_SCHEMA}})
+    except anthropic.APIError as error:
+        return {"stdout": "", "stderr": f"{type(error).__name__}: {error}", "returncode": 1}
+    usage = reply.usage
+    cost = (usage.input_tokens * USD_PER_MTOK[0] + usage.output_tokens * USD_PER_MTOK[1]) / 1e6
+    text = "".join(block.text for block in reply.content if block.type == "text")
+    envelope = {"result": text, "total_cost_usd": cost, "is_error": reply.stop_reason != "end_turn",
+                "stop_reason": reply.stop_reason, "model": reply.model}
+    return {"stdout": json.dumps(envelope), "stderr": "", "returncode": 0}
+
+
 def invoke(prompt, command=None):
-    argv = shlex.split(command or os.environ.get("FOURFOLD_CLAUDE_COMMAND", "claude"))
+    command = command or os.environ.get("FOURFOLD_CLAUDE_COMMAND")
+    if not command and os.environ.get("ANTHROPIC_API_KEY"):
+        return api_invoke(prompt)
+    argv = shlex.split(command or "claude")
     executable = shutil.which(argv[0]) if argv else None
     if not executable:
         return {"stdout": "", "stderr": "Claude executable not found", "returncode": 127}
@@ -130,9 +162,11 @@ def unwrap(reply):
 def require_working_cli():
     """A reply is sealed for good, so ask one throwaway question first. Catches a missing or
     logged-out CLI, a bad API key, an empty balance, a retired model and no network."""
-    error = unwrap(invoke("Reply with the word OK.", None))[2]
+    output = invoke("Reply with the word OK.", None)
+    error = unwrap(output)[2]
     if error:
-        raise RuntimeError(f"Claude cannot answer ({error}). Check the login or API key, then run monthly again; "
+        detail = output["stderr"].strip()[:200]
+        raise RuntimeError(f"Claude cannot answer ({error}{'. ' + detail if detail else ''}). Check the login or API key, then run monthly again; "
                            "no AI decision has been recorded.")
 
 

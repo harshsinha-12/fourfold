@@ -53,6 +53,22 @@ A run that was missed while the Mac slept happens on wake. A powered-off Mac cat
 
 To use an API key instead of the Claude subscription, create `~/.config/fourfold/env` with mode 600, holding `ANTHROPIC_API_KEY=...` and `FOURFOLD_AI_USD_INR=...` (your rupees per dollar). Model costs are then charged to the AI portfolios. Index Total Returns CSVs are still added by hand. Until then the two funds use a labelled estimate.
 
+### Autopilot on a Linux server
+
+For Ubuntu 24.04 or similar, with 10 GB of free disk. Nothing needs to be pushed to GitHub.
+
+```bash
+# on the Mac: copy the code and data
+rsync -az --exclude .venv "/Users/harshsinha/VS Code/fourfold/" user@server:fourfold/
+
+# on the server
+mkdir -p ~/.config/fourfold && nano ~/.config/fourfold/env   # ANTHROPIC_API_KEY=... and FOURFOLD_AI_USD_INR=...
+chmod 600 ~/.config/fourfold/env
+~/fourfold/scripts/setup-server.sh
+```
+
+The setup script installs Python, runs the tests, checks that Claude answers, does one real run and adds cron jobs at 08:30 and 21:00 IST. After it succeeds, stop the Mac job with `scripts/install-autorun.sh remove`, so only one ledger exists. Failures go to `~/fourfold.log` on the server, with no notification.
+
 ### Dashboard on Vercel
 
 ```bash
@@ -61,6 +77,8 @@ scripts/publish.sh
 ```
 
 After the first publish, each daily run uploads the new page. Only `index.html` leaves the Mac. Treat the production address as public. To stop, delete `~/.config/fourfold/site/enabled`.
+
+With `ANTHROPIC_API_KEY` set, AI calls go to the Anthropic API directly, so no Claude CLI or login is needed.
 
 ## Data flow
 

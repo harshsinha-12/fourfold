@@ -49,6 +49,12 @@ each AI run, both index funds, both random tests and the small-change variations
 with an empty ledger, so the 36 month clock is unchanged. All percentage limits and pass marks stay as written. The
 Rs 20,000 share price cap and the tax exemption stay in rupees. Version 1's backtest results were run with Rs 2 lakh.
 
+## Amendment 2: AI calls through the API (21 Dec 2026)
+
+Made before the first decision. With `ANTHROPIC_API_KEY` set, each AI run calls the Anthropic API instead of the local
+CLI: the same pinned model, instructions and numbers, no tools, effort `medium`, and a JSON schema for the reply shape.
+There is no fallback model, so a refusal or a cut-off reply is recorded and means hold. Model cost is charged at list price.
+
 ## Pass marks
 
 Data: only after 30 Nov 2026. First decision 31 Dec 2026, first fill 1 Jan 2027. Version 2 must be frozen before that.
