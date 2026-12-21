@@ -44,6 +44,7 @@ REFERENCE = {
     "EQUITY_L.csv": "/content/equities/EQUITY_L.csv",
     "delisted.xlsx": "/content/equities/delisted.xlsx",
     "ind_nifty200list.csv": "/content/indices/ind_nifty200list.csv",
+    "ind_nifty500list.csv": "/content/indices/ind_nifty500list.csv",   # industry labels for sector caps
 }
 
 

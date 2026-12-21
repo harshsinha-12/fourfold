@@ -1,7 +1,7 @@
 # Fourfold
 
-An AI portfolio manager for Indian stocks, on paper money. This repo currently holds **Phase 1: the data layer**.
-No signals, backtester, AI manager or broker integration yet.
+An AI portfolio manager for Indian stocks, on paper money. This repo holds **Phase 1: the data layer** and **Phase 2: the backtester**.
+No AI manager or broker integration yet.
 
 ## Data flow
 
@@ -129,15 +129,25 @@ hand (Reports > Historical Data > Total Returns Index, one year per file) into `
 `data/manual/NIFTY200 MOMENTUM 30/`, any file names, and rebuild. Until then `benchmarks`
 holds a proxy, price index plus published dividend yield, labelled `proxy_price_plus_yield`.
 
-## Required of the Phase 2 backtester
+## Backtester
 
-Not built yet. Save these from the first run, because they are hard to reconstruct later:
+Rules are frozen in [docs/rules.md](docs/rules.md), committed before the first run.
 
-- Daily value and cash, holdings, every trade with charges and tax, every decision with its reason.
-- The full monthly ranking of all qualifying stocks, bought or not.
-- Every random run's monthly value.
-- The "no trades this month" result for each decision, with copied holdings and tax cost.
-- Profit, charges and tax per stock.
+```mermaid
+flowchart LR
+    D[(data/built<br/>+ official TRI)] --> R[rank<br/>past data only]
+    R --> E[engine<br/>fills, charges, tax]
+    E --> C{six pass marks}
+    B[build 2010-19<br/>sanity only] --> V[validate 2020-23] -->|only if it passes| L[locked 2024-26<br/>once]
+```
+
+```bash
+./.venv/bin/python -m fourfold backtest build      # also: validate, locked
+```
+
+It needs the hand downloaded files: total return CSVs in `data/manual/` and Nifty 200 price CSVs in
+`data/manual_price/NIFTY 200/`. Results, every trade, decision, monthly ranking and random run go to
+`data/results/<period>/`. The AI manager is not built.
 
 ## Validation gate
 
