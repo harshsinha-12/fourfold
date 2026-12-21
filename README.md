@@ -53,6 +53,15 @@ A run that was missed while the Mac slept happens on wake. A powered-off Mac cat
 
 To use an API key instead of the Claude subscription, create `~/.config/fourfold/env` with mode 600, holding `ANTHROPIC_API_KEY=...` and `FOURFOLD_AI_USD_INR=...` (your rupees per dollar). Model costs are then charged to the AI portfolios. Index Total Returns CSVs are still added by hand. Until then the two funds use a labelled estimate.
 
+### Dashboard on Vercel
+
+```bash
+npm i -g vercel && vercel login
+scripts/publish.sh
+```
+
+After the first publish, each daily run uploads the new page. Only `index.html` leaves the Mac. Treat the production address as public. To stop, delete `~/.config/fourfold/site/enabled`.
+
 ## Data flow
 
 ```mermaid
