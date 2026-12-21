@@ -131,7 +131,7 @@ holds a proxy, price index plus published dividend yield, labelled `proxy_price_
 
 ## Backtester
 
-Rules are frozen in [docs/rules.md](docs/rules.md), committed before the first run.
+Rules are frozen in [docs/rules.md](docs/rules.md), committed before the first run. **The fixed rules failed the locked test**: see [docs/results.md](docs/results.md).
 
 ```mermaid
 flowchart LR
