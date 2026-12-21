@@ -17,7 +17,7 @@ def monthly_dates(calendar: list) -> list:
     return [d for d, nxt in zip(calendar, calendar[1:]) if (d.year, d.month) != (nxt.year, nxt.month)]
 
 
-def build(prices: pd.DataFrame, official: dict | None = None, size=SIZE, lookback=LOOKBACK) -> pd.DataFrame:
+def build(prices: pd.DataFrame, official: dict | None = None, size=SIZE, lookback=LOOKBACK, include_latest=False) -> pd.DataFrame:
     """prices: security_id, date, value. official: {as_of_date: set(security_id)} partial members.
 
     Uses only data up to and including as_of. The list applies from the next trading day.
@@ -27,7 +27,10 @@ def build(prices: pd.DataFrame, official: dict | None = None, size=SIZE, lookbac
     calendar = list(value.index)
     pos = {d: i for i, d in enumerate(calendar)}
     rows = []
-    for as_of in monthly_dates(calendar):
+    ends = monthly_dates(calendar)
+    if include_latest and calendar:
+        ends.append(calendar[-1])
+    for as_of in ends:
         i = pos[as_of]
         if i + 1 < lookback:
             continue
@@ -39,5 +42,5 @@ def build(prices: pd.DataFrame, official: dict | None = None, size=SIZE, lookbac
         fill = [s for s in median.index if s not in set(known)][: max(size - len(known), 0)]
         chosen += [(s, "proxy_traded_value") for s in fill]
         rank = {s: n + 1 for n, s in enumerate(median.index)}
-        rows += [(as_of, calendar[i + 1], s, rank.get(s), src) for s, src in chosen]
+        rows += [(as_of, (calendar[i + 1] if i + 1 < len(calendar) else None), s, rank.get(s), src) for s, src in chosen]
     return pd.DataFrame(rows, columns=["as_of", "effective_from", "security_id", "traded_value_rank", "source"])

@@ -197,8 +197,9 @@ def inferred_events(prices, events):
     return pd.DataFrame(out, columns=events.columns)
 
 
-def run():
-    c.BUILT.mkdir(parents=True, exist_ok=True)
+def run(output=None):
+    built = output or c.BUILT
+    built.mkdir(parents=True, exist_ok=True)
     ref = c.RAW / "reference"
     prices = load_prices()
     changes = identity.build_changes(parse.read_symbol_changes(ref / "symbolchange.csv"))
@@ -253,7 +254,7 @@ def run():
     month_ends = set(membership.monthly_dates(sorted(prices["date"].unique())))
     cnx100 = weights[(weights["index_name"] == "CNX 100") & weights["date"].isin(month_ends)]
     official = {d: set(g["security_id"].dropna()) for d, g in cnx100.groupby("date")}
-    members = membership.build(prices, official)
+    members = membership.build(prices, official, include_latest=output is not None)
     today = pd.read_csv(ref / "ind_nifty200list.csv")
     as_of = dt.date.fromtimestamp((ref / "ind_nifty200list.csv").stat().st_mtime)
     current = [by_isin.get(i) for i in today["ISIN Code"]]
@@ -269,8 +270,10 @@ def run():
                                              columns=["old_symbol", "new_symbol", "effective_date"]),
               "benchmarks": bench}
     for name, df in tables.items():
-        df.to_parquet(c.BUILT / f"{name}.parquet", index=False)
+        df.to_parquet(built / f"{name}.parquet", index=False)
         print(f"  {name}: {len(df):,} rows")
+    if output is not None:
+        return
     con = duckdb.connect(str(c.DATA / "fourfold.duckdb"))
     for name in tables:
         con.execute(f"CREATE OR REPLACE VIEW {name} AS SELECT * FROM read_parquet('{c.BUILT / name}.parquet')")

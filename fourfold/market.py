@@ -52,6 +52,7 @@ class Market:
     index_price: np.ndarray  # Nifty 200 price index
     sector: list
     _cache: dict = field(default_factory=dict)
+    forward: bool = False
 
     def __post_init__(self):
         self.pos = {d: i for i, d in enumerate(self.dates)}
@@ -85,19 +86,30 @@ class Market:
                     cols.append(j)
         result = Ranking([], {}, {}, {}, {})
         if cols:
-            tr = self.total[:, cols]
+            tr = self.total[:t + 1, cols]
             window = tr[t - YEAR: t + 1]
             vol = (window[1:] / window[:-1] - 1).std(axis=0, ddof=1) * np.sqrt(YEAR)
             vol = np.maximum(vol, 0.01)
             adj = self.adj[:, cols]
             if p.ranking == "momentum":
                 parts = [(tr[t - p.skip] / tr[t - long] - 1) / vol for long in (p.long1, p.long2)]
-                score = sum((x - x.mean()) / x.std() for x in parts) / 2
+                if self.forward:
+                    # Canonicalize ratios before standardizing. Later back-adjustments
+                    # rescale old prices and can otherwise break exact ties.
+                    parts = [np.round(x, 12) for x in parts]
+                    score = sum((x - x.mean()) / x.std() if x.std() else np.zeros_like(x)
+                                for x in parts) / 2
+                else:
+                    score = sum((x - x.mean()) / x.std() for x in parts) / 2
             elif p.ranking == "high52":
                 score = adj[t] / np.nanmax(adj[t + 1 - YEAR: t + 1], axis=0)
             else:
                 score = -vol
-            above = adj[t] >= np.nanmean(adj[t + 1 - p.sma: t + 1], axis=0)
+            average = np.nanmean(adj[t + 1 - p.sma: t + 1], axis=0)
+            above = adj[t] >= average
+            if self.forward:
+                above = np.round(adj[t] / average, 12) >= 1
+                vol = np.round(vol, 12)
             best = sorted(range(len(cols)), key=lambda i: (-score[i], cols[i]))
             result = Ranking(
                 order=[cols[i] for i in best],

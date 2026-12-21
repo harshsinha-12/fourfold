@@ -51,6 +51,7 @@ class Result:
     counterfactual: list = field(default_factory=list)
     taxes: list = field(default_factory=list)
     stale_exits: list = field(default_factory=list)
+    realizations: list = field(default_factory=list)
     counts: dict = field(default_factory=dict)       # t -> (stocks sold, stocks bought)
     attribution: dict = field(default_factory=dict)  # j -> pnl, dividends, charges, tax
     final_value: float = 0.0
@@ -80,7 +81,9 @@ class Portfolio:
         self.m, self.p = market, params
         self.mult, self.cash_rate, self.pool, self.follow = cost_mult, cash_rate, pool, counts
         self.rng = random.Random(seed)
-        self.record = record
+        self.record = self.track_fills = record
+        self.preserve_action_basis = False
+        self.record_realizations = False
         self.cash = START_CASH
         self.held: dict[int, Position] = {}
         self.orders: list[Order] = []
@@ -108,8 +111,10 @@ class Portfolio:
         fee, stt = costs.charges(gross, "sell", self.mult)
         basis = pos.cost * shares / pos.shares
         gain = gross - (fee - stt) - basis
-        long_term = day > pos.bought + dt.timedelta(days=365)
+        long_term = self.long_term(pos.bought, day)
         self.tax.add(gain, long_term)
+        if self.record_realizations:
+            self.out.realizations.append((day, self.m.ids[j], shares, basis, gain, long_term))
         self.year_gains[j] = self.year_gains.get(j, 0.0) + gain
         self.cash += gross - fee
         self.attr(j, "pnl", gross)
@@ -118,8 +123,11 @@ class Portfolio:
         pos.shares -= shares
         if pos.shares <= 0:
             del self.held[j]
-        if self.record:
+        if self.track_fills:
             self.out.trades.append((day, self.m.ids[j], "sell", shares, price, fee, reason))
+
+    def long_term(self, bought, sold):
+        return sold > bought + dt.timedelta(days=365)
 
     def locked(self, t, j, side) -> bool:
         m = self.m
@@ -146,7 +154,8 @@ class Portfolio:
                 whole = math.floor(new + 1e-9)
                 fraction = (new - whole) * previous * factor
                 self.cash += fraction
-                pos.cost -= fraction
+                if not self.preserve_action_basis:
+                    pos.cost -= fraction
                 self.attr(j, "pnl", fraction)
                 for o in self.orders:
                     if o.j == j and o.side == "sell":
@@ -174,7 +183,7 @@ class Portfolio:
             if o.j not in self.held and len(self.held) >= MAX_STOCKS:
                 continue
             price *= 1 + costs.SLIPPAGE * self.mult
-            shares = math.floor(min(o.amount, max(self.cash, 0)) / price)
+            shares = math.floor(self.buy_budget(t, o, price) / price)
             while shares and shares * price + costs.charges(shares * price, "buy", self.mult)[0] > self.cash:
                 shares -= 1
             if not shares:
@@ -187,9 +196,12 @@ class Portfolio:
             self.attr(o.j, "charges", fee)
             self.last_trade[o.j] = t
             self.ever_bought = True
-            if self.record:
+            if self.track_fills:
                 self.out.trades.append((self.m.dates[t], self.m.ids[o.j], "buy", shares, price, fee, o.reason))
         self.orders = waiting
+
+    def buy_budget(self, t, order, price):
+        return min(order.amount, max(self.cash, 0))
 
     def exit_stale(self, t):
         for j in list(self.held):
