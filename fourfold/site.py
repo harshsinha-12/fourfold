@@ -1,4 +1,8 @@
-"""The small JSON file the website reads: standings, wealth paths, holdings and AI reasons."""
+"""The small JSON file the website reads: standings, wealth paths, luck, risk, holdings and AI reasons."""
+import datetime as dt
+import math
+from zoneinfo import ZoneInfo
+
 import numpy as np
 
 from . import paper
@@ -15,8 +19,55 @@ def marks(labels, results):
     return [{"label": label, "result": results[label]} for label in labels]
 
 
+MIN_DAYS, BLOCK, RESAMPLES = 63, 21, 2000  # about 3 months before risk figures mean anything
+
+
+def now():
+    """When the run finished. The site warns when this gets old."""
+    return dt.datetime.now(ZoneInfo("Asia/Kolkata")).isoformat(timespec="seconds")
+
+
+def risk(path, bench):
+    """Yearly volatility, beta, and the lead over the index so far with a 90% range.
+
+    The range resamples whole months of paired daily returns (circular block bootstrap), so it shows
+    how far the lead could have landed by chance. It is rough: it assumes the future resembles the sample.
+    """
+    index = dict(bench)
+    days = [d for d, _ in path if d in index]
+    out = dict.fromkeys(("volatility", "beta", "lead", "low", "high"))
+    if len(days) <= MIN_DAYS:
+        return out
+    values = dict(path)
+    r, b = (np.diff([series[d] for d in days]) / np.array([series[d] for d in days])[:-1]
+            for series in (values, index))
+    n = len(r)
+    starts = np.random.default_rng(0).integers(0, n, (RESAMPLES, math.ceil(n / BLOCK)))
+    picks = ((starts[:, :, None] + np.arange(BLOCK)) % n).reshape(RESAMPLES, -1)[:, :n]
+    lead = lambda i: np.prod(1 + r[i], axis=-1) - np.prod(1 + b[i], axis=-1)
+    low, high = np.percentile(lead(picks), (5, 95))
+    out.update(volatility=float(r.std(ddof=1) * math.sqrt(252)),
+               beta=float(np.cov(r, b)[0, 1] / b.var(ddof=1)) if b.var() > 0 else None,
+               lead=float(lead(np.arange(n))), low=float(low), high=float(high))
+    return out
+
+
+def beaten(book):
+    """[date, share of top-30 random runs below rules v2, share of any-stock runs below it], after tax."""
+    mine = book["tracks"][paper.V2]
+    days = [*book["months"][1:]]
+    if book["dates"][-1] not in days:
+        days.append(book["dates"][-1])
+    rows = []
+    for day in days:
+        at = lambda t: (t.latest if day == book["dates"][-1] else t.monthly[day])["net"]
+        rows.append([str(day), *(float(np.mean([at(t) < at(mine) for t in tracks]))
+                                 for tracks in book["random"].values())])
+    return rows
+
+
 def waiting(as_of):
-    return {"waiting": True, "as_of": str(as_of), "first": str(paper.FIRST), "capital": PAPER_CASH,
+    return {"waiting": True, "run_at": now(), "as_of": str(as_of), "first": str(paper.FIRST), "capital": PAPER_CASH,
             "months": 0, "status": "too early", "contenders": [], "marks": marks(paper.MARKS, dict.fromkeys(paper.MARKS, "too early"))}
 
 
@@ -48,6 +99,11 @@ def build(book, refs, as_of, report):
         values = [t.latest["value"] if day == book["dates"][-1] else t.monthly[day]["value"] for t in everyone]
         band.append([str(day), *(round(float(x), 2) for x in np.percentile(values, (5, 95)))])
 
+    runs = [contender(n, f"run {i}", "ai", book["tracks"][n].latest, portfolio(n))
+            for i, n in enumerate(paper.AI_NAMES, 1)]
+    index = next((row["path"] for row in rows if row["key"] == "Nifty 200 fund"), None)
+    risks = [{"name": row["name"], "key": row["key"], **risk(row["path"], index)}
+             for row in rows if index and row["kind"] != "luck"]
     holder = book["entries"][paper.V2]
     held = [(symbol(s), n * close) for day, s, n, close in holder.out.holdings if day == book["dates"][-1]]
     reports = book["reports"][middle]
@@ -56,7 +112,7 @@ def build(book, refs, as_of, report):
         day, result = reports[-1]
         actions = [{"date": str(day), "action": side, "stock": symbol(stock), "reason": reason}
                    for side, stock, _, _, reason in result["orders"]]
-    return {"waiting": False, "as_of": str(book["dates"][-1]), "first": str(paper.FIRST), "capital": PAPER_CASH,
+    return {"waiting": False, "run_at": now(), "luck": beaten(book), "runs": runs, "risk": risks, "as_of": str(book["dates"][-1]), "first": str(paper.FIRST), "capital": PAPER_CASH,
             "months": max(0, len(months) - 1), "status": report["status"] if report else "demo",
             "contenders": sorted(rows, key=lambda r: -r["net"]), "band": band,
             "holdings": sorted(({"stock": s, "weight": value / holder.current} for s, value in held),

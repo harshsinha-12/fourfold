@@ -72,6 +72,67 @@
       el("td", {}, plot([{...c, path: c.path.filter(p => p[0] <= day)}], 200, 34, null, scale))));
   }
 
+  const share = x => Math.round(x * 100) + "%";
+  const points = x => (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x * 100).toFixed(1) + " pts";
+  const plainTable = (head, rows) => el("div", {class: "scroll"}, el("table", {},
+    el("thead", {}, el("tr", {}, ...head.map(h => el("th", {}, h)))), el("tbody", {}, ...rows)));
+
+  // Where rules v2 sits among the random portfolios, then and now.
+  function luckView(data) {
+    const big = [el("b", {}), el("b", {})];
+    const figures = el("div", {class: "stats two-up"},
+      el("div", {}, big[0], el("span", {}, "of random top 30 portfolios are behind rules v2")),
+      el("div", {}, big[1], el("span", {}, "of random any-stock portfolios are behind it")));
+    const chart = svg("svg", {viewBox: "0 0 1200 220", preserveAspectRatio: "none", class: "chart"});
+    const x = i => data.luck.length > 1 ? i / (data.luck.length - 1) * 1200 : 1200;
+    const y = v => 214 - v * 208;
+    [[.95, "#2f5443"], [.5, "#dcd7c9"]].forEach(([level, color]) => chart.append(svg("line",
+      {x1: 0, x2: 1200, y1: y(level), y2: y(level), stroke: color, "stroke-dasharray": "6 5", "vector-effect": "non-scaling-stroke"})));
+    [1, 2].forEach(k => {
+      chart.append(svg("polyline", {points: data.luck.map((row, i) => `${x(i)},${y(row[k])}`).join(" "), fill: "none",
+        stroke: k === 1 ? "#a4472f" : "#35507a", "stroke-width": "1.8", "vector-effect": "non-scaling-stroke"}));
+      data.luck.forEach((row, i) => chart.append(svg("line", {x1: x(i), x2: x(i) + .01, y1: y(row[k]), y2: y(row[k]),
+        stroke: k === 1 ? "#a4472f" : "#35507a", "stroke-width": "6", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke"})));
+    });
+    const node = section("skill, or luck?", figures,
+      el("p", {class: "tag"}, "after tax, by month end · red: top 30 · blue: any stock · green dashed: the 95% it must reach · grey: a coin toss"), chart);
+    const update = day => {
+      const row = data.luck.filter(r => r[0] <= day).pop();
+      big.forEach((b, k) => { b.textContent = row ? share(row[k + 1]) : "-"; });
+    };
+    return {node, update};
+  }
+
+  function runsView(data) {
+    const body = el("tbody", {});
+    const scale = data.runs.flatMap(c => c.path.map(p => p[1]));
+    const update = day => body.replaceChildren(...data.runs.map(c => {
+      const value = day === data.as_of ? c.value : valueOn(c, day, data.capital);
+      const change = value / data.capital - 1;
+      return el("tr", {}, el("td", {class: "name"}, c.name), el("td", {}, rupees(value)),
+        el("td", {class: change < 0 ? "down" : "up"}, percent(change)),
+        el("td", {}, plot([{...c, path: c.path.filter(p => p[0] <= day)}], 200, 34, null, scale)));
+    }));
+    const node = section("the five ai runs",
+      el("p", {class: "tag"}, "same model, same numbers, same rules · the gap between them is the model's own luck"),
+      el("div", {class: "scroll"}, el("table", {},
+        el("thead", {}, el("tr", {}, ...["run", "value", "change", "path"].map(h => el("th", {}, h)))), body)));
+    return {node, update};
+  }
+
+  function riskView(data) {
+    const dash = (x, f) => x === null ? "-" : f(x);
+    const ready = data.risk.some(r => r.volatility !== null);
+    return section("risk",
+      el("p", {class: "tag"}, "latest close, before exit tax · beta 1 moves like the Nifty 200 · the range is where the lead could plausibly have landed by chance (90%)"),
+      ready ? plainTable(["contender", "volatility a year", "beta", "lead over Nifty 200", "likely range"],
+        data.risk.map(r => el("tr", {}, el("td", {class: "name"}, r.name),
+          el("td", {}, dash(r.volatility, v => (v * 100).toFixed(1) + "%")), el("td", {}, dash(r.beta, v => v.toFixed(2))),
+          el("td", {}, r.key === "Nifty 200 fund" ? "-" : dash(r.lead, points)),
+          el("td", {}, r.key === "Nifty 200 fund" || r.low === null ? "-" : `${points(r.low)} to ${points(r.high)}`))))
+        : el("p", {class: "lede"}, "Needs about 3 months of daily closes."));
+  }
+
   // The last recorded day of each month, newest first.
   function monthEnds(data) {
     const last = new Map();
@@ -98,7 +159,10 @@
     const legend = el("p", {class: "legend"}, ...lines.map(c =>
       el("span", {}, el("i", {style: `background:${colors[c.kind]};opacity:${c.faded ? .45 : 1}`}), c.name)));
 
+    const luck = luckView(data), runs = runsView(data);
     const select = day => {
+      luck.update(day);
+      runs.update(day);
       heading.textContent = day;
       slider.value = String(days.indexOf(day));
       body.replaceChildren(...rows(data, day, scale, false));
@@ -133,9 +197,12 @@
     return [
       el("section", {}, el("p", {class: "tag"}, "where everyone stood on"), heading, slider,
         el("div", {class: "scroll"}, el("table", {}, el("thead", {}, head), body))),
+      luck.node,
       section("wealth path", el("p", {class: "tag"}, "hover or tap to pick a date · random portfolios are recorded at month ends · grey band: 5th to 95th percentile of random portfolios"), legend, chart),
       section("month by month", el("p", {class: "tag"}, "value at each month end · the leader is in bold · pick a date to see it above"),
         el("div", {class: "scroll"}, history)),
+      runs.node,
+      riskView(data),
       section("who is playing", el("dl", {class: "who"}, ...data.contenders.flatMap(c => [
         el("dt", {}, el("i", {style: `background:${colors[c.kind]}`}), c.name),
         el("dd", {}, (strategies[c.key] || ["", ""])[1])])))
@@ -148,6 +215,12 @@
   function show(data, sample) {
     board.replaceChildren();
     const label = sample ? "SAMPLE DATA, NOT RESULTS · " : data.demo ? "HISTORICAL DEMO · " : "";
+    // Two runs a day: 36 hours of silence means something is wrong.
+    const hours = (Date.now() - Date.parse(data.run_at)) / 36e5;
+    if (!sample && !data.demo && hours > 36) {
+      board.append(el("p", {class: "stale", role: "alert"},
+        `The daily run has not completed since ${data.run_at.slice(0, 16).replace("T", " ")} IST. These figures may be old.`));
+    }
     if (data.waiting) {
       stamp.textContent = label + `waiting for the first decision on ${data.first}`;
       board.append(section("Not started yet.",

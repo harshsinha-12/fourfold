@@ -371,8 +371,27 @@ def test_site_file_ranks_every_contender_by_money(tmp_path):
     data = site.build(book, {}, dt.date(2026, 12, 31), None)
     assert {c["key"] for c in data["contenders"]} == {"rules", "ai", "v1", "top30", "all"}
     assert [c["net"] for c in data["contenders"]] == sorted((c["net"] for c in data["contenders"]), reverse=True)
-    assert data["capital"] == PAPER_CASH and not data["waiting"]
+    assert data["capital"] == PAPER_CASH and not data["waiting"] and data["run_at"].endswith("+05:30")
+    assert [r["name"] for r in data["runs"]] == [f"run {i}" for i in range(1, 6)]
+    assert data["luck"][-1][0] == data["as_of"] and all(0 <= x <= 1 for row in data["luck"] for x in row[1:])
+    assert data["risk"] == []  # no index fund, nothing to measure against
     assert site.build(None, {}, dt.date(2026, 12, 1), None)["waiting"]
+
+
+def test_risk_figures_wait_for_history_and_measure_against_the_index():
+    from fourfold import site
+    days = [str(dt.date(2027, 1, 1) + dt.timedelta(days=i)) for i in range(200)]
+    moves = np.random.default_rng(1).normal(0.0005, 0.01, 200)
+    index = list(zip(days, 100 * np.cumprod(1 + moves)))
+    assert set(site.risk(index[:63], index[:63]).values()) == {None}
+
+    same = site.risk(index, index)
+    assert same["beta"] == pytest.approx(1) and same["lead"] == same["low"] == same["high"] == 0
+
+    double = list(zip(days, 100 * np.cumprod(1 + 2 * moves)))
+    twice = site.risk(double, index)
+    assert twice["beta"] == pytest.approx(2) and twice["volatility"] == pytest.approx(2 * same["volatility"])
+    assert twice["low"] < twice["lead"] < twice["high"]
 
 
 @pytest.mark.skipif(shutil.which("rclone") is None, reason="needs rclone")

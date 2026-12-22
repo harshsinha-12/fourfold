@@ -74,3 +74,5 @@ input[type=range]{width:100%;accent-color:var(--ink);margin:0 0 28px}
 .eq .example{font:13px var(--mono);margin-top:8px}
 @media(max-width:900px){.who{grid-template-columns:1fr;gap:4px}.who dd{margin-bottom:16px}}
 th{white-space:nowrap}
+.two-up{grid-template-columns:1fr 1fr;margin-bottom:28px}
+.stale{margin-top:24px;padding:14px 18px;border:1px solid var(--rust);color:var(--rust);font:14px var(--mono);background:var(--paper)}

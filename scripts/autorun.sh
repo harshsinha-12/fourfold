@@ -10,11 +10,15 @@ case "$(uname)" in Darwin) log="$HOME/Library/Logs/fourfold.log" ;; *) log="$HOM
 backups="$HOME/fourfold-backups"
 ledger="${FOURFOLD_OUTPUT:-${FOURFOLD_DATA:-$repo/data}/fourfold}/paper/ledger.sqlite"
 
+# Optional monitor (HEALTHCHECK_URL): it emails when runs fail or stop happening.
+ping() { [ -z "${HEALTHCHECK_URL:-}" ] || curl -fsS -m 10 --retry 3 -o /dev/null "$HEALTHCHECK_URL${1:-}" || true; }
+
 fail() {
   if command -v osascript >/dev/null; then
     osascript -e "display notification \"$1 See Library/Logs/fourfold.log\" with title \"Fourfold\"" >/dev/null 2>&1
   fi
   echo "$1" | tee -a "$log" >&2
+  ping /fail
   exit 1
 }
 
@@ -28,3 +32,4 @@ if [ -f "$ledger" ]; then
 sqlite3.connect(sys.argv[1]).backup(sqlite3.connect(sys.argv[2]))' "$ledger" "$backups/ledger-$(date +%F).sqlite" \
     || fail "Ledger backup failed."
 fi
+ping

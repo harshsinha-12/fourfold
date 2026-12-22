@@ -56,3 +56,11 @@ jobs:
       - name: Save state
         if: always() && steps.down.outcome == 'success'
         run: scripts/cloud.sh up
+      # A monitor such as healthchecks.io emails when this ping stops arriving, even if GitHub never ran.
+      - name: Tell the monitor
+        if: always() && steps.setup.outputs.ready
+        env:
+          HEALTHCHECK_URL: ${{ secrets.HEALTHCHECK_URL }}
+          FAILED: ${{ job.status != 'success' && '/fail' || '' }}
+        run: |
+          if [ -n "$HEALTHCHECK_URL" ]; then curl -fsS -m 10 --retry 3 -o /dev/null "$HEALTHCHECK_URL$FAILED" || true; fi

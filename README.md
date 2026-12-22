@@ -63,6 +63,8 @@ flowchart LR
 5. **Website.** Import the repository in Vercel with Root Directory `web`, and set the four `R2_` variables there (a second, read-only token is better). The standings page is public.
 6. **One ledger only.** If the Mac job is installed, remove it: `scripts/install-autorun.sh remove`.
 
+**Missed runs.** Create a free check at [healthchecks.io](https://healthchecks.io) with a period of 12 hours and a grace of 6, and save its ping URL as the `HEALTHCHECK_URL` secret. It emails you when a run fails or never happens. The standings page also warns when the last completed run is more than 36 hours old.
+
 GitHub emails you when a scheduled run fails. Scheduled runs can start late, which is harmless here. Each run also stores a dated copy of the ledger under `backups/` in the bucket. Index Total Returns CSVs are still downloaded by hand: add them to `data/manual/` and run `seed` again, which leaves the cloud ledger and standings alone.
 
 ### Or on your own Mac
@@ -73,7 +75,7 @@ scripts/autorun.sh                  # the same run, by hand
 scripts/install-autorun.sh remove
 ```
 
-Put `OPENAI_API_KEY=...` and `FOURFOLD_AI_USD_INR=...` in `~/.config/fourfold/env` with mode 600. A run missed while the Mac slept happens on wake. Failures raise a notification and are logged to `~/Library/Logs/fourfold.log`, and the ledger is copied to `~/fourfold-backups/`.
+Put `OPENAI_API_KEY=...` and `FOURFOLD_AI_USD_INR=...` (and optionally `HEALTHCHECK_URL=...`) in `~/.config/fourfold/env` with mode 600. A run missed while the Mac slept happens on wake. Failures raise a notification and are logged to `~/Library/Logs/fourfold.log`, and the ledger is copied to `~/fourfold-backups/`.
 
 ## Data flow
 
