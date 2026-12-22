@@ -2,5 +2,6 @@
   "name": "fourfold-web",
   "private": true,
   "type": "module",
-  "dependencies": { "aws4fetch": "^1.0.20" }
+  "scripts": { "dev": "next dev", "build": "next build", "start": "next start" },
+  "dependencies": { "aws4fetch": "^1.0.20", "next": "^16.5.3", "react": "^19.3.1", "react-dom": "^19.3.1" }
 }

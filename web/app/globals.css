@@ -1,5 +1,6 @@
 :root{--paper:#faf8f3;--ink:#1f231e;--mute:#6f7268;--line:#dcd7c9;--grid:#ede9de;--green:#2f5443;--blue:#35507a;--ochre:#946a21;--rust:#a4472f;
-  --serif:Newsreader,Georgia,serif;--mono:"IBM Plex Mono",ui-monospace,monospace;--sans:Inter,system-ui,sans-serif}
+  --serif:var(--font-serif),Georgia,serif;--mono:var(--font-mono),ui-monospace,monospace;--sans:var(--font-sans),system-ui,sans-serif}
+html{scroll-behavior:smooth}
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:var(--paper) linear-gradient(var(--grid) 1px,transparent 1px) 0 0/40px 40px;color:var(--ink);font:16px/1.5 var(--sans)}
 body::before{content:"";position:fixed;inset:0;background:linear-gradient(90deg,var(--grid) 1px,transparent 1px) 0 0/40px 40px;z-index:-1}
@@ -76,3 +77,6 @@ input[type=range]{width:100%;accent-color:var(--ink);margin:0 0 28px}
 th{white-space:nowrap}
 .two-up{grid-template-columns:1fr 1fr;margin-bottom:28px}
 .stale{margin-top:24px;padding:14px 18px;border:1px solid var(--rust);color:var(--rust);font:14px var(--mono);background:var(--paper)}
+.page{animation:fade .35s ease-out both}
+@keyframes fade{from{opacity:0}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}

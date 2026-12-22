@@ -61,7 +61,7 @@ flowchart LR
    ```
 3. **Secrets.** In GitHub, Settings > Secrets and variables > Actions, add the four `R2_` values, `OPENAI_API_KEY` and `FOURFOLD_AI_USD_INR`.
 4. **Test.** Actions > daily paper run > Run workflow. Until the secrets exist, runs do nothing.
-5. **Website.** Import the repository in Vercel with Root Directory `web`, and set the four `R2_` variables there (a second, read-only token is better). The standings page is public.
+5. **Website.** Import the repository in Vercel with Root Directory `web` (a Next.js app; `npm install && npm run dev` in `web/` runs it locally), and set the four `R2_` variables there (a second, read-only token is better). The standings page is public.
 6. **One ledger only.** If the Mac job is installed, remove it: `scripts/install-autorun.sh remove`.
 
 **Supabase copy (optional).** Create a project, run [supabase/schema.sql](supabase/schema.sql) once in its SQL editor, and add the `SUPABASE_URL` and `SUPABASE_SECRET_KEY` (`sb_secret_...`) secrets. After each run the daily values, standings, holdings, trades, AI reasons and every ledger record are copied there, privately. The ledger in R2 stays the record: if the two differ, empty the tables and run the workflow again.
