@@ -14,6 +14,8 @@ jobs:
   run:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    outputs:
+      fingerprint: ${{ steps.fingerprint.outputs.line }}
     env:
       R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
       R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
@@ -56,6 +58,19 @@ jobs:
       - name: Save state
         if: always() && steps.down.outcome == 'success'
         run: scripts/cloud.sh up
+      # A copy for querying. The ledger in R2 is the record, so a failure here only warns.
+      - name: Copy to Supabase
+        if: steps.setup.outputs.ready
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: python -m fourfold supabase || echo "::warning::The Supabase copy failed. It catches up on the next successful run."
+      - name: Fingerprint the ledger
+        id: fingerprint
+        if: steps.setup.outputs.ready && vars.PUBLISH_LEDGER_FINGERPRINT == 'true'
+        run: |
+          line="$(python -m fourfold fingerprint)"
+          echo "line=$line" >> "$GITHUB_OUTPUT"
       # A monitor such as healthchecks.io emails when this ping stops arriving, even if GitHub never ran.
       - name: Tell the monitor
         if: always() && steps.setup.outputs.ready
@@ -64,3 +79,27 @@ jobs:
           FAILED: ${{ job.status != 'success' && '/fail' || '' }}
         run: |
           if [ -n "$HEALTHCHECK_URL" ]; then curl -fsS -m 10 --retry 3 -o /dev/null "$HEALTHCHECK_URL$FAILED" || true; fi
+
+  # Off unless the repository variable PUBLISH_LEDGER_FINGERPRINT is "true". Publishing the ledger's chain hash
+  # each day makes later edits to past records detectable. It reveals nothing about their contents.
+  publish-fingerprint:
+    needs: run
+    if: needs.run.outputs.fingerprint != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Commit if the ledger grew
+        env:
+          LINE: ${{ needs.run.outputs.fingerprint }}
+        run: |
+          file=docs/ledger-fingerprints.txt
+          [ -f "$file" ] || echo "# IST date, ledger records, chain hash" > "$file"
+          [ "$(tail -1 "$file" | cut -d' ' -f2-)" = "$LINE" ] && exit 0
+          echo "$(TZ=Asia/Kolkata date +%F) $LINE" >> "$file"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$file"
+          git commit -m "chore: ledger fingerprint $(TZ=Asia/Kolkata date +%F)"
+          git push

@@ -48,6 +48,7 @@ flowchart LR
     T([08:37 and 21:07 IST]) --> A[GitHub Actions<br/>runs the engine]
     A <-->|data and ledger| R[(Cloudflare R2<br/>private bucket)]
     A <-->|five calls a month| O[OpenAI]
+    A -->|copy| S[(Supabase)]
     R -->|site.json, read only| V[Vercel<br/>web/]
     V --> U([you])
 ```
@@ -63,9 +64,15 @@ flowchart LR
 5. **Website.** Import the repository in Vercel with Root Directory `web`, and set the four `R2_` variables there (a second, read-only token is better). The standings page is public.
 6. **One ledger only.** If the Mac job is installed, remove it: `scripts/install-autorun.sh remove`.
 
+**Supabase copy (optional).** Create a project, run [supabase/schema.sql](supabase/schema.sql) once in its SQL editor, and add the `SUPABASE_URL` and `SUPABASE_SECRET_KEY` (`sb_secret_...`) secrets. After each run the daily values, standings, holdings, trades, AI reasons and every ledger record are copied there, privately. The ledger in R2 stays the record: if the two differ, empty the tables and run the workflow again.
+
+**Index CSVs without a local copy.** In the R2 dashboard, upload each download straight into `manual/NIFTY 200/`, `manual/NIFTY200 MOMENTUM 30/` or `manual_price/NIFTY 200/`. The next run picks it up.
+
+**Ledger fingerprint (off by default).** Set the repository variable `PUBLISH_LEDGER_FINGERPRINT` to `true` and each day's ledger chain hash is committed to `docs/ledger-fingerprints.txt`, so a later edit of past records would show.
+
 **Missed runs.** Create a free check at [healthchecks.io](https://healthchecks.io) with a period of 12 hours and a grace of 6, and save its ping URL as the `HEALTHCHECK_URL` secret. It emails you when a run fails or never happens. The standings page also warns when the last completed run is more than 36 hours old.
 
-GitHub emails you when a scheduled run fails. Scheduled runs can start late, which is harmless here. Each run also stores a dated copy of the ledger under `backups/` in the bucket. Index Total Returns CSVs are still downloaded by hand: add them to `data/manual/` and run `seed` again, which leaves the cloud ledger and standings alone.
+GitHub emails you when a scheduled run fails. Scheduled runs can start late, which is harmless here. Each run also stores a dated copy of the ledger under `backups/` in the bucket. Index Total Returns CSVs are still downloaded by hand (see below).
 
 ### Or on your own Mac
 

@@ -414,3 +414,34 @@ def test_seeding_again_leaves_the_cloud_ledger_and_standings_alone(tmp_path):
     subprocess.run(seed, env=env, check=True, capture_output=True)
     assert [(bucket / name).read_text() for name in files[1:3]] == ["cloud", "cloud"]
     assert (bucket / "manual/new.csv").exists()
+
+
+def test_supabase_copy_holds_the_ledger_and_readable_trades(tmp_path):
+    from fourfold import site, supabase
+    with Ledger(tmp_path / "ledger.sqlite") as ledger:
+        book = paper.replay(example(dt.date(2027, 1, 4)), ledger, demo=True, runs=2)
+        data = supabase.tables(site.build(book, {}, dt.date(2027, 1, 4), None), ledger)
+    assert [r["seq"] for r in data["ledger_events"]] == list(range(1, ledger.seq + 1))
+    assert data["trades"] and {r["portfolio"] for r in data["trades"]} <= set(supabase.PORTFOLIOS.values())
+    assert {r["contender"] for r in data["standings"]} >= {"rules v2", "run 5", "random top 30"}
+    schema = (Path(__file__).resolve().parents[1] / "supabase" / "schema.sql").read_text()
+    for table, rows in data.items():
+        columns = schema.split(f"public.{table} (")[1].split(");")[0]
+        assert all(column in columns for row in rows[:1] for column in row), table
+
+
+def test_supabase_push_batches_upserts_and_never_sends_a_new_key_as_a_bearer_token():
+    from fourfold import supabase
+    sent = []
+
+    class Session:
+        def post(self, url, json, headers, timeout):
+            sent.append((url, len(json), headers))
+            return type("Reply", (), {"status_code": 201 if "good" in url else 403, "text": "permission denied"})
+
+    supabase.push("https://x.co/", "sb_secret_abc", {"good": [{}] * 501}, Session())
+    assert [(url, n) for url, n, _ in sent] == [("https://x.co/rest/v1/good", 500), ("https://x.co/rest/v1/good", 1)]
+    assert "Authorization" not in sent[0][2] and "merge-duplicates" in sent[0][2]["Prefer"]
+    assert supabase.headers("eyJabc")["Authorization"] == "Bearer eyJabc"
+    with pytest.raises(RuntimeError, match="403"):
+        supabase.push("https://x.co", "sb_secret_abc", {"bad": [{}]}, Session())

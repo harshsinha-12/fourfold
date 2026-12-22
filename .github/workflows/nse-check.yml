@@ -1,0 +1,30 @@
+name: check NSE access
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q -e .
+      # Two files, to learn whether NSE serves GitHub's machines at all.
+      - run: |
+          python - <<'PY'
+          import datetime as dt, tempfile
+          from pathlib import Path
+          from fourfold import download
+          f = download.Fetcher(root=Path(tempfile.mkdtemp()))
+          day = dt.date.today() - dt.timedelta(days=1)
+          while day.weekday() > 4:
+              day -= dt.timedelta(days=1)
+          ok = [f.fetch(download.c.ARCHIVE + download.REFERENCE["symbolchange.csv"], "symbolchange.csv"),
+                f.fetch(*download.bhav_source(day), date=day)]
+          print(day, f.stats)
+          raise SystemExit(0 if all(ok) else "NSE did not serve both files")
+          PY

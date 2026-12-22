@@ -5,7 +5,8 @@ import datetime as dt
 
 def main():
     ap = argparse.ArgumentParser(prog="fourfold")
-    ap.add_argument("command", choices=["download", "build", "validate", "backtest", "monthly", "status", "demo", "ai-smoke"])
+    ap.add_argument("command", choices=["download", "build", "validate", "backtest", "monthly", "status", "demo", "ai-smoke",
+                                        "supabase", "fingerprint"])
     ap.add_argument("period", nargs="?", choices=["build", "validate", "locked"])
     ap.add_argument("--start", type=dt.date.fromisoformat)
     ap.add_argument("--end", type=dt.date.fromisoformat)
@@ -17,12 +18,15 @@ def main():
     args = ap.parse_args()
     if args.period and args.command != "backtest":
         ap.error("the period argument is only for backtest")
-    if args.command in ("monthly", "status", "demo", "ai-smoke"):
+    if args.command in ("monthly", "status", "demo", "ai-smoke", "supabase", "fingerprint"):
         from . import paper
         from .ledger import LedgerError
         root = paper.output_root()
         try:
-            if args.command == "status":
+            if args.command in ("supabase", "fingerprint"):
+                from . import supabase
+                print(supabase.sync(root) if args.command == "supabase" else supabase.fingerprint(root))
+            elif args.command == "status":
                 print(paper.status(root))
             elif args.command == "monthly":
                 paper.monthly(root, offline=args.offline, command=args.ai_command,
