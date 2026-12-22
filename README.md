@@ -63,7 +63,7 @@ flowchart LR
 5. **Website.** Import the repository in Vercel with Root Directory `web`, and set the four `R2_` variables there (a second, read-only token is better). The standings page is public.
 6. **One ledger only.** If the Mac job is installed, remove it: `scripts/install-autorun.sh remove`.
 
-GitHub emails you when a scheduled run fails. Scheduled runs can start late, which is harmless here. Each run also stores a dated copy of the ledger under `backups/` in the bucket. Index Total Returns CSVs are still downloaded by hand: add them to `data/manual/` and run `seed` again, which never replaces the cloud ledger.
+GitHub emails you when a scheduled run fails. Scheduled runs can start late, which is harmless here. Each run also stores a dated copy of the ledger under `backups/` in the bucket. Index Total Returns CSVs are still downloaded by hand: add them to `data/manual/` and run `seed` again, which leaves the cloud ledger and standings alone.
 
 ### Or on your own Mac
 

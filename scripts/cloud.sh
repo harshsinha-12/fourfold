@@ -26,10 +26,10 @@ in_cloud() { [ -n "$(rclone lsf "$REMOTE/$1" --max-depth 1 2>/dev/null | head -1
 
 case "${1:-}" in
   seed)
-    # Once the cloud has a ledger it is the real one; a later seed must not replace it.
+    # Once the cloud has a ledger, it and everything published from it are the real ones.
     if in_cloud "$ledger"; then
-      echo "The cloud already has a ledger: uploading everything else."
-      copy "$data" "$REMOTE" --filter "- /$ledger"
+      echo "The cloud already has a ledger: uploading market data and CSVs only."
+      copy "$data" "$REMOTE" --filter "- /fourfold/paper/**"
     else
       copy "$data" "$REMOTE"
     fi ;;
