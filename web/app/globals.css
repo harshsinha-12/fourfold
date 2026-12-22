@@ -40,21 +40,9 @@ tr.rise{animation:rise .5s both}
 .up{color:var(--green)}.down{color:var(--rust)}
 .chart{width:100%;height:auto;display:block}
 .draw{stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1.8s ease-out forwards}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:80px}
-.bar{display:grid;grid-template-columns:120px 1fr 56px;gap:12px;align-items:center;font:13px var(--mono);margin:12px 0}
-.bar u{display:block;height:12px;background:var(--green);opacity:.85;transform-origin:left;animation:grow .9s ease-out both}
-.why{border-bottom:1px solid var(--line);padding:14px 0}
-.why b{font:500 13px var(--mono);color:var(--green);margin-right:18px}
-.why b.sell{color:var(--rust)}
-.why span{font:13px var(--mono)}
-.why p{font:20px var(--serif)}
-.marks{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;font:14px var(--mono);list-style:none;margin-bottom:28px}
-.marks li::before{content:"";display:inline-block;width:10px;height:10px;background:var(--line);margin-right:14px}
-.marks li.pass::before{background:var(--green)}.marks li.fail::before{background:var(--rust)}
 @keyframes draw{to{stroke-dashoffset:0}}
 @keyframes rise{from{opacity:0;transform:translateY(8px)}}
-@keyframes grow{from{transform:scaleX(0)}}
-@media(max-width:900px){.hero,.two{grid-template-columns:1fr}.two{gap:40px}.four,.stats{grid-template-columns:1fr 1fr}.eq{grid-template-columns:1fr;gap:8px}.eq .f{font-size:22px}.marks{grid-template-columns:1fr}.hero canvas{height:300px}}
+@media(max-width:900px){.hero{grid-template-columns:1fr}.four,.stats{grid-template-columns:1fr 1fr}.eq{grid-template-columns:1fr;gap:8px}.eq .f{font-size:22px}.hero canvas{height:300px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}.draw{stroke-dasharray:none}}
 .legend{display:flex;flex-wrap:wrap;gap:8px 22px;margin:10px 0 16px;font:13px var(--mono)}
 .legend i{display:inline-block;width:14px;height:3px;margin-right:8px;vertical-align:middle}
@@ -67,16 +55,53 @@ input[type=range]{width:100%;accent-color:var(--ink);margin:0 0 28px}
 .months th{vertical-align:bottom}
 .months .best{font-weight:500;color:var(--green)}
 .months button{font:13px var(--mono);background:none;border:0;border-bottom:1px solid var(--ink);color:var(--ink);cursor:pointer}
-.who{display:grid;grid-template-columns:220px 1fr;gap:18px 32px}
-.who dt{font:20px var(--serif)}
-.who dt i{display:inline-block;width:8px;height:8px;margin-right:12px}
-.who dd{color:var(--mute);max-width:70ch}
 .eq .plain{color:var(--ink);margin-bottom:8px}
 .eq .example{font:13px var(--mono);margin-top:8px}
 @media(max-width:900px){.who{grid-template-columns:1fr;gap:4px}.who dd{margin-bottom:16px}}
 th{white-space:nowrap}
 .two-up{grid-template-columns:1fr 1fr;margin-bottom:28px}
-.stale{margin-top:24px;padding:14px 18px;border:1px solid var(--rust);color:var(--rust);font:14px var(--mono);background:var(--paper)}
 .page{animation:fade .35s ease-out both}
 @keyframes fade{from{opacity:0}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+
+/* Standings and portfolios: each question in its own panel, figures in ruled columns. The grid stays outside. */
+.board{padding-bottom:8px}
+.board .top{padding:44px 0 8px}
+.board .top h1{font-size:clamp(44px,6vw,72px);margin-bottom:8px}
+.board section{background:#fffefb;border:1px solid var(--line);margin:20px 0;padding:24px 28px}
+.board h2{font-size:28px;margin-bottom:6px}
+.board section>.tag{margin-bottom:16px}
+.board h2+:not(.tag){margin-top:12px}
+.board th{background:#f4f1e8;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:bottom}
+.board td{padding:10px 12px;font-size:14px}
+.board tbody tr:last-child>*{border-bottom:0}
+.board tbody tr:hover>td:not([style]){background:#faf8f1}
+.board td.name{font-size:18px}
+.board td.text{font:14px/1.45 var(--sans);min-width:240px;white-space:normal}
+.board table.compact{min-width:520px}
+.board .lede{margin:12px 0 20px}
+.board input[type=range]{margin:8px 0 18px}
+.pill{font:500 12px var(--mono);white-space:nowrap;padding:2px 8px;border:1px solid var(--line);color:var(--mute)}
+.pill.buy,.pill.to-buy{color:var(--green);border-color:var(--green)}
+.pill.sell,.pill.to-sell{color:var(--rust);border-color:var(--rust)}
+td.pass{color:var(--green)}td.fail{color:var(--rust)}
+.board table.matrix{min-width:760px}
+.matrix th{white-space:nowrap}
+.matrix tbody th{background:#fffefb;position:sticky;left:0;font:13px var(--mono);color:var(--ink);text-align:left;border-bottom:1px solid var(--line)}
+.board .matrix td{font-size:13px;padding:8px 10px;white-space:nowrap}
+.matrix td[style]{background:color-mix(in srgb,var(--tone) var(--fill),#fffefb);border:1px solid #fffefb}
+.matrix td.to-buy{outline:1px dashed var(--tone);outline-offset:-3px}
+.matrix td.to-sell{text-decoration:line-through}
+.matrix td.none{color:var(--line)}
+.choices{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 20px}
+.choices button{font:13px var(--mono);background:none;border:1px solid var(--line);color:var(--ink);padding:7px 12px;cursor:pointer}
+.choices button i{display:inline-block;width:8px;height:8px;margin-right:8px}
+.choices button[aria-pressed=true]{border-color:var(--ink);background:var(--ink);color:var(--paper)}
+.facts{display:flex;flex-wrap:wrap;margin-bottom:16px;border:1px solid var(--line)}
+.facts div{flex:1;min-width:120px;padding:10px 14px;border-right:1px solid var(--line)}
+.facts div:last-child{border-right:0}
+.facts dt{font:12px var(--mono);color:var(--mute)}
+.facts dd{font:20px var(--mono);font-variant-numeric:tabular-nums}
+.stale{margin:16px 0;padding:14px 18px;border:1px solid var(--rust);color:var(--rust);font:14px var(--mono);background:var(--paper)}
+@media(max-width:900px){.board section{padding:18px 14px}nav{gap:14px}}
+.board table.compact td:first-child{white-space:nowrap}

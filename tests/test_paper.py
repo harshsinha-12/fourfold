@@ -266,6 +266,21 @@ def test_a_latest_day_that_is_also_a_decision_day_is_listed_once(tmp_path):
     assert len(keys) == len(set(keys)) and len(data["band"]) == len({row[0] for row in data["band"]})
 
 
+def test_every_strategy_portfolio_is_published_before_and_after_the_first_fill(tmp_path):
+    from fourfold import site
+    with Ledger(tmp_path / "ledger.sqlite") as ledger:
+        book = paper.replay(example(paper.FIRST), ledger, demo=True, runs=2)
+        first = site.build(book, {}, paper.FIRST, None)["portfolios"]
+    assert [p["name"] for p in first][:2] == ["rules v2", "rules v1"] and len(first) == 7
+    assert sum(p["middle"] for p in first) == 1
+    assert first[0]["cash"] == 1 and {r["status"] for r in first[0]["rows"]} == {"to buy"}
+    with Ledger(tmp_path / "filled.sqlite") as ledger:
+        book = paper.replay(example(), ledger, demo=True, runs=2)
+        filled = site.build(book, {}, paper.FIRST_FILL, None)["portfolios"][0]
+    assert {r["status"] for r in filled["rows"]} == {"held"} and all(r["shares"] > 0 and r["reason"] for r in filled["rows"])
+    assert filled["cash"] + sum(r["weight"] for r in filled["rows"]) == pytest.approx(1)
+
+
 def test_the_days_before_31_december_do_not_count_as_a_month():
     assert paper.completed([paper.FIRST]) == paper.completed([paper.FIRST, paper.CLOCK]) == 0
     assert paper.completed([paper.FIRST, paper.CLOCK, dt.date(2027, 1, 29)]) == 1

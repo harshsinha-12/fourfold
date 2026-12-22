@@ -5,7 +5,7 @@ export const metadata = { title: "Fourfold: standings" };
 
 export default function Page() {
   return (
-    <main>
+    <main className="board">
       <Suspense><Standings /></Suspense>
     </main>
   );

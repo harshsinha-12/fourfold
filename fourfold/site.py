@@ -117,8 +117,36 @@ def build(book, refs, as_of, report):
             "contenders": sorted(rows, key=lambda r: -r["net"]), "band": band,
             "holdings": sorted(({"stock": s, "weight": value / holder.current} for s, value in held),
                                key=lambda h: -h["weight"]),
-            "actions": actions,
+            "actions": actions, "portfolios": portfolios(book, middle),
             "marks": marks(paper.MARKS, report["v2"] if report else dict.fromkeys(paper.MARKS, "too early"))}
+
+
+def portfolios(book, middle):
+    """What each stock-picking portfolio owns at the latest close, and what it has ordered for the next open."""
+    m = book["market"]
+    t = m.pos[book["dates"][-1]]
+    symbol = lambda j: getattr(m, "names", {}).get(m.ids[j], m.ids[j])
+    listed = [(paper.V2, "rules v2", "rules"), (paper.V1, "rules v1", "v1"),
+              *((name, f"ai run {i}", "ai") for i, name in enumerate(paper.AI_NAMES, 1))]
+    out = []
+    for name, label, key in listed:
+        p = book["entries"][name]
+        total = p.current
+        bought = {stock: reason for _, stock, side, *_, reason in p.out.trades if side == "buy"}
+        sells = {o.j: o for o in p.orders if o.side == "sell"}
+        rows = []
+        for j, position in p.held.items():
+            value = position.shares * m.last[t, j]
+            order = sells.get(j)
+            rows.append({"stock": symbol(j), "status": "to sell" if order else "held", "shares": int(position.shares),
+                         "value": value, "weight": value / total,
+                         "reason": order.reason if order else bought.get(m.ids[j], "")})
+        rows += [{"stock": symbol(o.j), "status": "to buy", "shares": None, "value": o.amount,
+                  "weight": o.amount / total, "reason": o.reason} for o in p.orders if o.side == "buy"]
+        out.append({"name": label, "key": key, "kind": "ai" if key == "ai" else "rules", "middle": name == middle,
+                    "value": total, "cash": 1 - sum(r["weight"] for r in rows if r["status"] != "to buy"),
+                    "rows": sorted(rows, key=lambda r: (-r["weight"], r["stock"]))})
+    return out
 
 
 def write(folder, book, refs, as_of, demo=False):

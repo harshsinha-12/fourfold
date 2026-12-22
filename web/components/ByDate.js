@@ -1,12 +1,12 @@
 "use client";
 import { useMemo, useRef, useState } from "react";
 import Plot from "./Plot";
+import Table from "./Table";
 import { colors, monthEnds, percent, points, rupees, standingsOn, strategies, unique, valueOn } from "./format";
 
 const share = x => Math.round(x * 100) + "%";
 const dash = (x, f) => x === null ? "-" : f(x);
 const Dot = ({ kind, opacity }) => <i style={{ background: colors[kind], opacity }} />;
-const Head = ({ cells }) => <thead><tr>{cells.map(h => <th key={h}>{h}</th>)}</tr></thead>;
 
 // Where rules v2 sits among the random portfolios, then and now.
 function Luck({ data, day }) {
@@ -44,9 +44,7 @@ function Runs({ data, day }) {
     <section>
       <h2>the five ai runs</h2>
       <p className="tag">same model, same numbers, same rules · the gap between them is the model's own luck</p>
-      <div className="scroll"><table>
-        <Head cells={["run", "value", "change", "path"]} />
-        <tbody>{data.runs.map(c => {
+      <Table head={["run", "value", "change", "path"]}>{data.runs.map(c => {
           const value = day === data.as_of ? c.value : valueOn(c, day, data.capital);
           const change = value / data.capital - 1;
           return (
@@ -56,8 +54,7 @@ function Runs({ data, day }) {
               <td><Plot series={[{ ...c, path: c.path.filter(p => p[0] <= day) }]} width={200} height={34} scale={scale} /></td>
             </tr>
           );
-        })}</tbody>
-      </table></div>
+        })}</Table>
     </section>
   );
 }
@@ -69,9 +66,7 @@ function Risk({ data }) {
       <h2>risk</h2>
       <p className="tag">latest close, before exit tax · beta 1 moves like the Nifty 200 · the range is where the lead could plausibly have landed by chance (90%)</p>
       {ready ? (
-        <div className="scroll"><table>
-          <Head cells={["contender", "volatility a year", "beta", "lead over Nifty 200", "likely range"]} />
-          <tbody>{data.risk.map(r => (
+        <Table head={["contender", "volatility a year", "beta", "lead over Nifty 200", "likely range"]}>{data.risk.map(r => (
             <tr key={r.name}>
               <td className="name">{r.name}</td>
               <td>{dash(r.volatility, v => (v * 100).toFixed(1) + "%")}</td>
@@ -79,8 +74,7 @@ function Risk({ data }) {
               <td>{r.key === "Nifty 200 fund" ? "-" : dash(r.lead, points)}</td>
               <td>{r.key === "Nifty 200 fund" || r.low === null ? "-" : `${points(r.low)} to ${points(r.high)}`}</td>
             </tr>
-          ))}</tbody>
-        </table></div>
+          ))}</Table>
       ) : <p className="lede">Needs about 3 months of daily closes.</p>}
     </section>
   );
@@ -122,9 +116,7 @@ export default function ByDate({ data }) {
         <h2 ref={heading}>{day}</h2>
         <input type="range" min="0" max={days.length - 1} value={days.indexOf(day)} aria-label="date"
           onChange={event => select(days[+event.target.value])} />
-        <div className="scroll"><table>
-          <Head cells={["#", "contender", "value", "change", "worst fall", "after tax if sold", "path"]} />
-          <tbody>{standingsOn(data, day).map((c, i) => (
+        <Table head={["#", "contender", "value", "change", "worst fall", "after tax if sold", "path"]}>{standingsOn(data, day).map((c, i) => (
             <tr key={c.name} className={picked ? undefined : "rise"} style={picked ? undefined : { animationDelay: `${i * 70}ms` }}>
               <td>{i + 1}</td>
               <td className="name"><Dot kind={c.kind} />{c.name}<small>{(strategies[c.key] || [""])[0]}</small></td>
@@ -134,24 +126,21 @@ export default function ByDate({ data }) {
               <td>{c.net === null ? "-" : rupees(c.net)}</td>
               <td><Plot series={[{ ...c, path: c.path.filter(p => p[0] <= day) }]} width={200} height={34} scale={scale} /></td>
             </tr>
-          ))}</tbody>
-        </table></div>
+          ))}</Table>
       </section>
-      <Luck data={data} day={day} />
-      <section>
+      {data.luck.length > 1 && <Luck data={data} day={day} />}
+      {days.length > 1 && <section>
         <h2>wealth path</h2>
         <p className="tag">hover or tap to pick a date · random portfolios are recorded at month ends · grey band: 5th to 95th percentile of random portfolios</p>
         <p className="legend">{lines.map(c => <span key={c.name}><Dot kind={c.kind} opacity={c.faded ? .45 : 1} />{c.name}</span>)}</p>
         <Plot series={lines} width={1200} height={360} band={data.band} className="chart pick" onPointerMove={pick} onPointerDown={pick}>
           <line x1={cursor} x2={cursor} y1="0" y2="360" stroke="#1f231e" strokeDasharray="3 4" vectorEffect="non-scaling-stroke" />
         </Plot>
-      </section>
+      </section>}
       <section>
         <h2>month by month</h2>
         <p className="tag">value at each month end · the leader is in bold · pick a date to see it above</p>
-        <div className="scroll"><table className="months">
-          <Head cells={["month end", ...data.contenders.map(c => c.name)]} />
-          <tbody>{monthEnds(data).map(end => {
+        <Table head={["month end", ...data.contenders.map(c => c.name)]} className="months">{monthEnds(data).map(end => {
             const values = data.contenders.map(c => end === data.as_of ? c.value : valueOn(c, end, data.capital));
             const best = Math.max(...values);
             return (
@@ -160,17 +149,17 @@ export default function ByDate({ data }) {
                 {values.map((v, i) => <td key={data.contenders[i].name} className={v === best ? "best" : undefined}>{rupees(v)}</td>)}
               </tr>
             );
-          })}</tbody>
-        </table></div>
+          })}</Table>
       </section>
       <Runs data={data} day={day} />
       <Risk data={data} />
       <section>
         <h2>who is playing</h2>
-        <dl className="who">{data.contenders.flatMap(c => [
-          <dt key={c.name}><Dot kind={c.kind} />{c.name}</dt>,
-          <dd key={c.name + " story"}>{(strategies[c.key] || ["", ""])[1]}</dd>,
-        ])}</dl>
+        <Table head={["contender", "strategy"]} className="compact">
+          {data.contenders.map(c => (
+            <tr key={c.name}><td className="name"><Dot kind={c.kind} />{c.name}</td><td className="text">{(strategies[c.key] || ["", ""])[1]}</td></tr>
+          ))}
+        </Table>
       </section>
     </>
   );
