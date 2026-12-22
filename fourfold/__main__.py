@@ -13,7 +13,7 @@ def main():
     ap.add_argument("--month", default="2023-11", help="demo month (YYYY-MM, before 2024)")
     ap.add_argument("--accept-revision", metavar="REASON",
                     help="monthly: take corrected data that changes a sealed record; the original is kept")
-    ap.add_argument("--claude-command", help="Claude CLI executable and optional arguments")
+    ap.add_argument("--ai-command", help="stand-in program for the model, for testing")
     args = ap.parse_args()
     if args.period and args.command != "backtest":
         ap.error("the period argument is only for backtest")
@@ -25,7 +25,7 @@ def main():
             if args.command == "status":
                 print(paper.status(root))
             elif args.command == "monthly":
-                paper.monthly(root, offline=args.offline, command=args.claude_command,
+                paper.monthly(root, offline=args.offline, command=args.ai_command,
                               accept=args.accept_revision)
             elif args.command == "demo":
                 paper.demo(root, args.month)
@@ -44,7 +44,7 @@ def main():
                     prompt = canonical(inputs)
                     record = {"model": ai.MODEL, "system": ai.SYSTEM, "prompt": prompt}
                     target.write_text(canonical(record))
-                    output = ai.invoke(prompt, args.claude_command)
+                    output = ai.invoke(prompt, args.ai_command)
                     raw, cost, error = ai.unwrap(output)
                     actions, invalid = ai.parse(raw, {"Stock A": 0}, {}, {0})
                     target.write_text(canonical(dict(record, reply=output, cost_usd_estimate=cost,

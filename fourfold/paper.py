@@ -315,7 +315,7 @@ def output_root():
 
 
 def monthly(root, as_of=None, offline=False, command=None, accept=None):
-    from . import dashboard
+    from . import dashboard, site
     as_of = as_of or today()
     folder = root / "paper"
     with exclusive(folder):
@@ -345,6 +345,7 @@ def monthly(root, as_of=None, offline=False, command=None, accept=None):
                     book = replay(m, ledger, command=command, through=through, accept=accept)
                     references = funds(book, bench, benchmarks.read_manual(c.MANUAL)) if book else {}
                 dashboard.write(folder, book, references, as_of)
+                site.write(folder, book, references, as_of)
         except LedgerError as error:
             dashboard.alert(folder, str(error))
             raise
@@ -379,7 +380,7 @@ def status(root):
 
 
 def demo(root, month="2023-11"):
-    from . import dashboard
+    from . import dashboard, site
 
     end = dt.date.fromisoformat(month + "-01")
     end = end.replace(day=calendar.monthrange(end.year, end.month)[1])
@@ -393,4 +394,5 @@ def demo(root, month="2023-11"):
         book = replay(m, ledger, first=start, demo=True)
         references = funds(book, bench, benchmarks.read_manual(c.MANUAL))
         dashboard.write(folder, book, references, end, demo=True)
+        site.write(folder, book, references, end, demo=True)
     print(folder / "index.html")

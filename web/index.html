@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fourfold: skill, or luck?</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500&family=Newsreader:opsz@6..72&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="index.html">fourfold</a><nav><a href="standings.html">standings</a><a href="index.html#rules">rules</a><a href="https://github.com/harshsinha-12/fourfold">github</a></nav></header>
+<main>
+<section class="hero">
+<div><p class="tag">PAPER MONEY · NSE · T₀ = 01.01.2027</p><h1>Skill, or luck?</h1>
+<p class="lede">Four strategies. ₹2,50,000 each.<br>Real prices, real costs, real tax.</p>
+<a class="button" href="standings.html">see the standings →</a></div>
+<div><canvas id="paths" role="img" aria-label="Simulated wealth paths: four strategies drawn over a cloud of random portfolios"></canvas><small>simulated paths, for illustration only</small></div>
+</section>
+<section class="four"><article><span style="color:var(--green)">01</span><h3>rules</h3><p>Momentum, with a cap on crowds.</p></article><article><span style="color:var(--blue)">02</span><h3>ai</h3><p>Five runs of one model. Names hidden.</p></article><article><span style="color:var(--ochre)">03</span><h3>index</h3><p>Buy the market. Hold.</p></article><article><span style="color:var(--rust)">04</span><h3>luck</h3><p>2,000 portfolios picked at random.</p></article></section>
+<section id="rules"><h2>The rules are three lines of math.</h2><div class="eq"><small>score</small><div class="f"><i>s</i><sub>i</sub> = ½ [ <i>z</i>(<i>r</i><sub>12−1</sub> / σ) + <i>z</i>(<i>r</i><sub>6−1</sub> / σ) ]</div><p>Buy the top 15 above their 200 day average.</p></div><div class="eq"><small>size</small><div class="f"><i>w</i><sub>i</sub> ∝ 1 / σ<sub>i</sub> ,&ensp; <i>w</i><sub>i</sub> ≤ 10%</div><p>Calmer stocks get more money.</p></div><div class="eq"><small>crowding</small><div class="f">ρ<sub>ij</sub> ≥ 0.40 &ensp;⇒&ensp; Σ <i>w</i><sub>j</sub> ≤ 25%</div><p>Stocks that move together share one cap.</p></div></section>
+<section><h2>Version 1 failed.</h2><p class="tag">2024 TO 2026, AFTER COSTS AND TAX</p><div class="stats"><div><b style="color:var(--rust)" data-to="2.7">2.7%</b><span>version 1, a year</span></div><div><b style="color:var(--ochre)" data-to="8.8">8.8%</b><span>Nifty 200 fund</span></div><div><b style="color:var(--rust)" data-to="36.8">36.8%</b><span>its worst fall</span></div><div><b style="color:var(--ochre)" data-to="17.9">17.9%</b><span>the fund’s worst fall</span></div></div></section>
+</main>
+<footer><small>fourfold · paper money · not investment advice</small></footer>
+<script src="hero.js"></script>
+</body>
+</html>

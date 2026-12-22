@@ -1,9 +1,9 @@
 #!/bin/bash
-# The paper run, for launchd (macOS), cron (Linux) or by hand. Safe to repeat: it only adds what is new.
+# The paper run on your own machine, for launchd (macOS), cron or by hand. Safe to repeat: it only adds what is new.
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$repo" || exit 1
 export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/opt/homebrew/opt/node@22/bin:/opt/homebrew/bin:$PATH"
-# Optional secrets, kept outside the repository: ANTHROPIC_API_KEY and FOURFOLD_AI_USD_INR.
+# Optional secrets, kept outside the repository: OPENAI_API_KEY and FOURFOLD_AI_USD_INR.
 settings="$HOME/.config/fourfold/env"
 if [ -f "$settings" ]; then set -a; . "$settings"; set +a; fi
 case "$(uname)" in Darwin) log="$HOME/Library/Logs/fourfold.log" ;; *) log="$HOME/fourfold.log" ;; esac
@@ -27,7 +27,4 @@ if [ -f "$ledger" ]; then
   mkdir -p "$backups" && ./.venv/bin/python -c 'import sqlite3, sys
 sqlite3.connect(sys.argv[1]).backup(sqlite3.connect(sys.argv[2]))' "$ledger" "$backups/ledger-$(date +%F).sqlite" \
     || fail "Ledger backup failed."
-fi
-if [ -f "$HOME/.config/fourfold/site/enabled" ]; then
-  "$repo/scripts/publish.sh" >> "$log" 2>&1 || fail "Publishing the dashboard failed."
 fi

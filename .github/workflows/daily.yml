@@ -1,0 +1,58 @@
+name: daily paper run
+on:
+  schedule:
+    - cron: "7 3 * * *"    # 08:37 IST
+    - cron: "37 15 * * *"  # 21:07 IST
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: paper-ledger
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+    steps:
+      # GitHub switches off schedules in quiet public repositories; re-enabling is meant to prevent that.
+      - name: Keep the schedule on
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/daily.yml/enable"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        continue-on-error: true
+      - name: Check setup
+        id: setup
+        run: |
+          if [ -n "$R2_ACCESS_KEY_ID" ]; then echo "ready=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::R2 secrets are not set yet, so nothing ran."; fi
+      - uses: actions/checkout@v4
+        if: steps.setup.outputs.ready
+      - uses: actions/setup-python@v5
+        if: steps.setup.outputs.ready
+        with:
+          python-version: "3.12"
+      - name: Install
+        if: steps.setup.outputs.ready
+        run: |
+          sudo apt-get update -q && sudo apt install -y -q rclone
+          pip install -q -e .
+      - name: Fetch state
+        id: down
+        if: steps.setup.outputs.ready
+        run: scripts/cloud.sh down
+      - name: Run
+        if: steps.setup.outputs.ready
+        run: scripts/cloud.sh run
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          FOURFOLD_AI_USD_INR: ${{ secrets.FOURFOLD_AI_USD_INR }}
+      # Also after a failed run: AI replies already sealed in the ledger must not be lost.
+      - name: Save state
+        if: always() && steps.down.outcome == 'success'
+        run: scripts/cloud.sh up

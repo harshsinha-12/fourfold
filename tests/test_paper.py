@@ -105,16 +105,12 @@ def test_ai_enforces_limit_at_next_open_and_pending_sale(tmp_path):
 
 
 def fake_cli(tmp_path):
-    script = tmp_path / "fake claude.py"
+    script = tmp_path / "fake model.py"
     script.write_text("""
 import json
 import os
 import sys
 
-assert not os.listdir(".")
-assert sys.argv[sys.argv.index("--tools") + 1] == ""
-assert sys.argv[sys.argv.index("--model") + 1] == "claude-opus-5-5"
-assert "--safe-mode" in sys.argv and "--strict-mcp-config" in sys.argv
 inputs = sys.stdin.read()
 assert "PRIVATE-" not in inputs and "2026" not in inputs
 data = json.loads(inputs)
@@ -135,7 +131,6 @@ def test_monthly_workflow_is_idempotent_and_detects_a_rebuilt_fill(tmp_path, mon
         return original(prompt, command)
 
     monkeypatch.setattr(ai, "invoke", invoke)
-    monkeypatch.setenv("FOURFOLD_AI_BILLING", "metered")
     monkeypatch.setenv("FOURFOLD_AI_USD_INR", "85")
     monkeypatch.setattr(config, "MANUAL", tmp_path / "manual")
     monkeypatch.setattr(config, "DATA", tmp_path)
@@ -316,17 +311,6 @@ def test_money_uses_indian_digit_grouping():
     assert {k: money(k) for k in cases} == cases
 
 
-def test_logged_out_cli_stops_before_an_ai_decision_is_sealed(tmp_path, monkeypatch):
-    monkeypatch.delenv("FOURFOLD_CLAUDE_COMMAND", raising=False)
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    monkeypatch.delenv("FOURFOLD_AI_BILLING", raising=False)
-    monkeypatch.setattr(ai.shutil, "which", lambda name: None)
-    with Ledger(tmp_path / "ledger.sqlite") as ledger:
-        with pytest.raises(RuntimeError, match="cannot answer"):
-            ai.request(ledger, "2026-12-31/AI manager 1", {"stocks": {}}, None, False)
-        assert not ledger.entries
-
-
 def test_every_forward_competitor_starts_with_two_and_a_half_lakh(tmp_path):
     from fourfold.engine import START_CASH
     assert PAPER_CASH == 250_000 and START_CASH == 200_000  # v1 history keeps its own capital
@@ -338,21 +322,50 @@ def test_every_forward_competitor_starts_with_two_and_a_half_lakh(tmp_path):
         assert ledger.entries["decision", "2026-12-31"]
 
 
-def test_api_key_calls_the_api_and_charges_list_price(monkeypatch):
+def fake_openai(monkeypatch, create):
     from types import SimpleNamespace as NS
-    seen = {}
+    monkeypatch.delenv("FOURFOLD_AI_COMMAND", raising=False)
+    monkeypatch.setattr(ai.openai, "OpenAI", lambda **kwargs: NS(responses=NS(create=create)))
+    ai.require_working_model.cache_clear()
+
+
+def test_api_call_charges_list_price_and_offers_no_tools(monkeypatch):
+    from types import SimpleNamespace as NS
+    seen, answer = {}, {"status": "completed", "text": '{"actions":[]}'}
 
     def create(**request):
         seen.update(request)
-        return NS(content=[NS(type="thinking"), NS(type="text", text='{"actions":[]}')], stop_reason=seen["stop"],
-                  model=ai.MODEL, usage=NS(input_tokens=2000, output_tokens=500))
+        return NS(status=answer["status"], output_text=answer["text"], model=ai.MODEL,
+                  usage=NS(input_tokens=2000, output_tokens=500))
 
-    monkeypatch.delenv("FOURFOLD_CLAUDE_COMMAND", raising=False)
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
-    monkeypatch.setattr(ai.anthropic, "Anthropic", lambda **kwargs: NS(messages=NS(create=create)))
-    seen["stop"] = "end_turn"
+    fake_openai(monkeypatch, create)
     raw, usd, error = ai.unwrap(ai.invoke("numbers"))
-    assert (raw, error) == ('{"actions":[]}', None) and usd == pytest.approx(0.018)
-    assert seen["model"] == ai.MODEL and "tools" not in seen
-    seen["stop"] = "refusal"
-    assert ai.unwrap(ai.invoke("numbers"))[2]
+    assert (raw, error) == ('{"actions":[]}', None) and usd == pytest.approx(0.009)
+    assert seen["model"] == ai.MODEL and "tools" not in seen and seen["store"] is False
+    for bad in ({"status": "incomplete"}, {"text": ""}):
+        answer.update(status="completed", text='{"actions":[]}')
+        answer.update(bad)
+        assert ai.unwrap(ai.invoke("numbers"))[2]
+
+
+def test_a_broken_key_stops_before_an_ai_decision_is_sealed(tmp_path, monkeypatch):
+    def create(**request):
+        raise ai.openai.OpenAIError("bad key")
+
+    fake_openai(monkeypatch, create)
+    monkeypatch.setenv("FOURFOLD_AI_USD_INR", "85")
+    with Ledger(tmp_path / "ledger.sqlite") as ledger:
+        with pytest.raises(RuntimeError, match="cannot answer"):
+            ai.request(ledger, "2026-12-31/AI manager 1", {"stocks": {}}, None, False)
+        assert not ledger.entries
+
+
+def test_site_file_ranks_every_contender_by_money(tmp_path):
+    from fourfold import site
+    with Ledger(tmp_path / "ledger.sqlite") as ledger:
+        book = paper.replay(example(dt.date(2026, 12, 31)), ledger, demo=True, runs=2)
+    data = site.build(book, {}, dt.date(2026, 12, 31), None)
+    assert {c["key"] for c in data["contenders"]} == {"rules", "ai", "v1", "top30", "all"}
+    assert [c["net"] for c in data["contenders"]] == sorted((c["net"] for c in data["contenders"]), reverse=True)
+    assert data["capital"] == PAPER_CASH and not data["waiting"]
+    assert site.build(None, {}, dt.date(2026, 12, 1), None)["waiting"]

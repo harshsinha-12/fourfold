@@ -1,20 +1,16 @@
-"""One isolated, tool-free Claude call for a paper decision: the Anthropic API when
-ANTHROPIC_API_KEY is set, otherwise the local Claude CLI."""
+"""One isolated, tool-free model call for a paper decision, through the OpenAI API."""
 import functools
 import json
 import math
 import os
-from pathlib import Path
 import shlex
-import shutil
 import subprocess
-import tempfile
 
-import anthropic
+import openai
 
 from .ledger import LedgerError, canonical
 
-MODEL = "claude-opus-5-5"
+MODEL = "gpt-6.2-sol"
 SYSTEM = """You manage a long-only Indian stock paper portfolio. The input contains anonymised labels
 and numbers. Choose buys, sells or holds. Return only JSON: {"actions":[{"stock":"Stock A",
 "action":"buy","weight":0.08,"reason":"Strong rank and trend"}]}. Weight is the target share
@@ -25,7 +21,7 @@ subject to the market filter, cash, price, brake, sector and pairwise together c
 trims and taxes are applied separately. Use no external context or tools."""
 
 
-USD_PER_MTOK = (4.0, 20.0)  # Opus 5.5 input and output list price, checked 21 Dec 2026
+USD_PER_MTOK = (2.0, 10.0)  # gpt-6.2-sol input and output list price, checked 22 Dec 2026
 REPLY_SCHEMA = {
     "type": "object", "additionalProperties": False, "required": ["actions"],
     "properties": {"actions": {"type": "array", "items": {
@@ -81,93 +77,63 @@ def parse(raw, labels, held, eligible):
 
 
 def api_invoke(prompt):
-    """Return the same shape as a CLI run, so that both paths are recorded and read alike."""
     try:
-        reply = anthropic.Anthropic(timeout=300).messages.create(
-            model=MODEL, max_tokens=16000, system=SYSTEM, messages=[{"role": "user", "content": prompt}],
-            output_config={"effort": "medium", "format": {"type": "json_schema", "schema": REPLY_SCHEMA}})
-    except anthropic.APIError as error:
+        reply = openai.OpenAI(timeout=300).responses.create(
+            model=MODEL, instructions=SYSTEM, input=prompt, reasoning={"effort": "medium"},
+            max_output_tokens=16000, store=False,
+            text={"format": {"type": "json_schema", "name": "actions", "schema": REPLY_SCHEMA, "strict": True}})
+    except openai.OpenAIError as error:
         return {"stdout": "", "stderr": f"{type(error).__name__}: {error}", "returncode": 1}
     usage = reply.usage
     cost = (usage.input_tokens * USD_PER_MTOK[0] + usage.output_tokens * USD_PER_MTOK[1]) / 1e6
-    text = "".join(block.text for block in reply.content if block.type == "text")
-    envelope = {"result": text, "total_cost_usd": cost, "is_error": reply.stop_reason != "end_turn",
-                "stop_reason": reply.stop_reason, "model": reply.model}
+    text = reply.output_text  # empty for a refusal
+    envelope = {"result": text, "total_cost_usd": cost, "is_error": reply.status != "completed" or not text,
+                "status": reply.status, "model": reply.model}
     return {"stdout": json.dumps(envelope), "stderr": "", "returncode": 0}
 
 
 def invoke(prompt, command=None):
-    command = command or os.environ.get("FOURFOLD_CLAUDE_COMMAND")
-    if not command and os.environ.get("ANTHROPIC_API_KEY"):
+    """command is a stand-in program for tests: prompt on stdin, the same JSON envelope on stdout."""
+    command = command or os.environ.get("FOURFOLD_AI_COMMAND")
+    if not command:
         return api_invoke(prompt)
-    argv = shlex.split(command or "claude")
-    executable = shutil.which(argv[0]) if argv else None
-    if not executable:
-        return {"stdout": "", "stderr": "Claude executable not found", "returncode": 127}
-    args = [str(Path(executable).absolute()), *argv[1:],
-            "--print", "--model", MODEL, "--output-format", "json", "--tools", "",
-            "--safe-mode", "--restricted", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
-            "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence",
-            "--permission-mode", "dontAsk", "--permission-prompts", "none", "--no-chrome",
-            "--system-prompt", SYSTEM]
-    env = dict(os.environ)
-    env.pop("CLAUDECODE", None)
-    env.pop("CLAUDE_CODE_ENTRYPOINT", None)
-    secret_keys = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN")
-    secrets = [env[k] for k in secret_keys if env.get(k)]
-
-    def redact(message):
-        for secret in secrets:
-            message = message.replace(secret, "[redacted credential]")
-        return message
-
-    with tempfile.TemporaryDirectory(prefix="fourfold-claude-") as cwd:
-        env["PWD"] = cwd
-        env.pop("OLDPWD", None)
-        try:
-            run = subprocess.run(args, input=prompt, text=True, encoding="utf-8", errors="replace",
-                                 capture_output=True, timeout=180, cwd=cwd, env=env)
-            return {"stdout": redact(run.stdout), "stderr": redact(run.stderr), "returncode": run.returncode}
-        except subprocess.TimeoutExpired as error:
-            return {"stdout": redact((error.stdout or b"").decode("utf-8", "replace")),
-                    "stderr": redact((error.stderr or b"").decode("utf-8", "replace")) + "\nClaude timed out",
-                    "returncode": 124}
-        except OSError as error:
-            return {"stdout": "", "stderr": str(error), "returncode": 126}
+    try:
+        run = subprocess.run(shlex.split(command), input=prompt, text=True, capture_output=True, timeout=180)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return {"stdout": "", "stderr": str(error), "returncode": 126}
+    return {"stdout": run.stdout, "stderr": run.stderr, "returncode": run.returncode}
 
 
 def unwrap(reply):
-    """The CLI envelope carries the text reply and the metering estimate."""
+    """The envelope carries the text reply and what the call cost."""
     try:
         outer = strict_json(reply["stdout"])
         if not isinstance(outer, dict):
-            raise ValueError("expected a CLI result object")
+            raise ValueError("expected a result object")
         usd = outer.get("total_cost_usd", 0)
         if type(usd) not in (float, int) or usd < 0 or not math.isfinite(usd):
             raise ValueError("invalid cost")
-        if outer.get("api_error") == "no_credential":
-            return "", usd, "Claude has no credential"
         if reply["returncode"]:
-            return "", usd, f"Claude exited with status {reply['returncode']}"
+            return "", usd, f"Model call exited with status {reply['returncode']}"
         if outer.get("is_error") or not isinstance(outer.get("result"), str):
-            return "", usd, "Claude did not return a text result"
+            return "", usd, "The model did not return a complete text result"
         return outer["result"], usd, None
     except (ValueError, OverflowError, RecursionError) as error:
         if reply["returncode"]:
-            return "", 0.0, f"Claude exited with status {reply['returncode']}"
-        return "", 0.0, f"Invalid CLI reply: {error}"
+            return "", 0.0, f"Model call exited with status {reply['returncode']}"
+        return "", 0.0, f"Invalid model reply: {error}"
 
 
 @functools.lru_cache(maxsize=None)
-def require_working_cli():
-    """A reply is sealed for good, so ask one throwaway question first. Catches a missing or
-    logged-out CLI, a bad API key, an empty balance, a retired model and no network."""
-    output = invoke("Reply with the word OK.", None)
+def require_working_model():
+    """A reply is sealed for good, so ask one throwaway question first. Catches a missing or bad
+    API key, an empty balance, a retired model and no network."""
+    output = invoke("Reply with an empty actions list.")
     error = unwrap(output)[2]
     if error:
         detail = output["stderr"].strip()[:200]
-        raise RuntimeError(f"Claude cannot answer ({error}{'. ' + detail if detail else ''}). Check the login or API key, then run monthly again; "
-                           "no AI decision has been recorded.")
+        raise RuntimeError(f"OpenAI cannot answer ({error}{'. ' + detail if detail else ''}). Check OPENAI_API_KEY, "
+                           "then run monthly again; no AI decision has been recorded.")
 
 
 def request(ledger, key, inputs, command, replay, demo=False, labels=None, accept=None):
@@ -189,15 +155,11 @@ def request(ledger, key, inputs, command, replay, demo=False, labels=None, accep
     else:
         if replay:
             raise LedgerError(f"Missing recorded AI prompt for {key}")
-        metered = os.environ.get("FOURFOLD_AI_BILLING", "metered" if os.environ.get("ANTHROPIC_API_KEY")
-                                else "subscription")
-        if metered not in ("metered", "subscription"):
-            raise ValueError("FOURFOLD_AI_BILLING must be metered or subscription")
-        rate = float(os.environ.get("FOURFOLD_AI_USD_INR", "0")) if metered == "metered" and not demo else 0.0
-        if not demo and metered == "metered" and (not math.isfinite(rate) or rate <= 0):
-            raise ValueError("Set FOURFOLD_AI_USD_INR to the billing conversion rate for metered calls")
-        if not demo and command is None and not os.environ.get("FOURFOLD_CLAUDE_COMMAND"):
-            require_working_cli()
+        rate = 0.0 if demo else float(os.environ.get("FOURFOLD_AI_USD_INR") or 0)
+        if not demo and (not math.isfinite(rate) or rate <= 0):
+            raise ValueError("Set FOURFOLD_AI_USD_INR to your rupees per dollar, so model costs can be charged")
+        if not demo and command is None and not os.environ.get("FOURFOLD_AI_COMMAND"):
+            require_working_model()
         ledger.append("prompt", key, dict(logging, rupees_per_dollar=rate, labels=labels))
         output = ({"stdout": "", "stderr": "DEMO: no call", "returncode": 125}
                   if demo else invoke(prompt, command))

@@ -14,7 +14,7 @@ flowchart LR
     E --> F[Make due decisions]
     F --> G[Append decisions and fills]
     G --> H[Static dashboard and evidence]
-    F --> I[Five isolated Claude CLI runs]
+    F --> I[Five isolated OpenAI runs]
     I --> F
 ```
 
@@ -22,8 +22,8 @@ flowchart LR
 
 1. Point Fourfold at the shared market data and pick an output location. `FOURFOLD_OUTPUT` defaults to `$FOURFOLD_DATA/fourfold`. The example keeps paper artifacts in the current worktree's ignored `data/` directory.
 2. Add the official Total Returns Index CSVs manually under `manual/NIFTY 200/` and `manual/NIFTY200 MOMENTUM 30/`. Use the Reports > Historical Data > Total Returns Index export at niftyindices, up to one year per CSV. The dashboard lists missing coverage and uses a labelled price-plus-yield estimate when daily NSE prices support it. Nifty 200 price CSVs go under `manual_price/NIFTY 200/`. Daily NSE price closes extend the market filter after the last manually imported price.
-3. Ensure the local Claude CLI has credentials available in non-interactive mode. Fourfold launches each run from an empty temporary directory with tools, customizations and session persistence disabled. The default is the fixed `claude-opus-5-5` model. For metered billing set `FOURFOLD_AI_BILLING=metered` and `FOURFOLD_AI_USD_INR` to your billing conversion rate. API-key authentication defaults to metered. Subscription sessions default to no additional per-call charge. Supply API credentials through the environment, never in Fourfold files.
-4. Run `monthly` after the month-end close and after the next session publishes its opening price, or run it every day. It uses cached NSE files, downloads missing new files through the existing rate-limited downloader, builds into a separate paper folder, verifies recorded decisions and fills, then processes new sessions in order. `monthly --offline` skips downloads and the separate rebuild and uses the latest available paper build, falling back to the base built data. If an audit stops, review the reported date and restore or investigate the input files. Keep the original ledger. If NSE has genuinely corrected a file, `monthly --accept-revision "reason"` appends the correction beside the original record. A missing or logged-out Claude CLI stops the run before any AI decision is recorded.
+3. Set `OPENAI_API_KEY` and `FOURFOLD_AI_USD_INR` (your rupees per dollar). Each AI run calls `gpt-6.2-sol` through the API with no tools, and its cost at list price is charged to that portfolio. Never put the key in a file inside this repository.
+4. Run `monthly` after the month-end close and after the next session publishes its opening price, or run it every day. It uses cached NSE files, downloads missing new files through the existing rate-limited downloader, builds into a separate paper folder, verifies recorded decisions and fills, then processes new sessions in order. `monthly --offline` skips downloads and the separate rebuild and uses the latest available paper build, falling back to the base built data. If an audit stops, review the reported date and restore or investigate the input files. Keep the original ledger. If NSE has genuinely corrected a file, `monthly --accept-revision "reason"` appends the correction beside the original record. A missing or rejected API key stops the run before any AI decision is recorded.
 
 ```bash
 export FOURFOLD_DATA="/Users/harshsinha/VS Code/fourfold/data"
@@ -37,11 +37,35 @@ open "$FOURFOLD_OUTPUT/paper/index.html"
 open "$FOURFOLD_OUTPUT/demo/2023-11/index.html"
 ```
 
-The dashboard is a self-contained HTML file. The `paper/ledger.sqlite` file keeps the verified sequence, orders, fills and full Claude prompts and replies. Daily values, rankings, holdings, monthly random-run values and attribution are exported to `paper/evidence.json` after the first decision. The random runs also have decision and fill digests in the ledger. Keep the ledger private and back it up. A changed input that changes a sealed decision or fill raises an audit error and leaves the previous dashboard marked with that error.
+The dashboard is a self-contained HTML file. The `paper/ledger.sqlite` file keeps the verified sequence, orders, fills and full model prompts and replies. Daily values, rankings, holdings, monthly random-run values and attribution are exported to `paper/evidence.json` after the first decision. The random runs also have decision and fill digests in the ledger. Keep the ledger private and back it up. A changed input that changes a sealed decision or fill raises an audit error and leaves the previous dashboard marked with that error.
 
-The historical demo uses one pre-2024 month, with the AI runs holding cash. The optional `ai-smoke` command makes a single CLI attempt with fictional numbers, stores the result at `demo/ai-smoke.json` and never writes to the paper ledger. `--claude-command` or `FOURFOLD_CLAUDE_COMMAND` can point to another executable for testing.
+The historical demo uses one pre-2024 month, with the AI runs holding cash. The optional `ai-smoke` command makes a single model call with fictional numbers, stores the result at `demo/ai-smoke.json` and never writes to the paper ledger. `--ai-command` or `FOURFOLD_AI_COMMAND` can point to a stand-in executable for testing.
 
-### Autopilot on macOS
+## Run it in the cloud
+
+```mermaid
+flowchart LR
+    T([08:37 and 21:07 IST]) --> A[GitHub Actions<br/>runs the engine]
+    A <-->|data and ledger| R[(Cloudflare R2<br/>private bucket)]
+    A <-->|five calls a month| O[OpenAI]
+    R -->|site.json, read only| V[Vercel<br/>web/]
+    V --> U([you])
+```
+
+1. **Bucket.** In Cloudflare R2, create a private bucket and an API token with *Object Read & Write*, limited to that bucket.
+2. **Seed it once** from the machine that has `data/` (needs `brew install rclone`):
+   ```bash
+   export R2_ACCOUNT_ID=... R2_ACCESS_KEY_ID=... R2_SECRET_ACCESS_KEY=... R2_BUCKET=...
+   scripts/cloud.sh seed
+   ```
+3. **Secrets.** In GitHub, Settings > Secrets and variables > Actions, add the four `R2_` values, `OPENAI_API_KEY` and `FOURFOLD_AI_USD_INR`.
+4. **Test.** Actions > daily paper run > Run workflow. Until the secrets exist, runs do nothing.
+5. **Website.** Import the repository in Vercel with Root Directory `web`, and set the four `R2_` variables there (a second, read-only token is better). The standings page is public.
+6. **One ledger only.** If the Mac job is installed, remove it: `scripts/install-autorun.sh remove`.
+
+GitHub emails you when a scheduled run fails. Scheduled runs can start late, which is harmless here. Each run also stores a dated copy of the ledger under `backups/` in the bucket. Index Total Returns CSVs are still downloaded by hand: add them to `data/manual/` and run `seed` again, which never replaces the cloud ledger.
+
+### Or on your own Mac
 
 ```bash
 scripts/install-autorun.sh          # daily at 08:30 and 21:00
@@ -49,36 +73,7 @@ scripts/autorun.sh                  # the same run, by hand
 scripts/install-autorun.sh remove
 ```
 
-A run that was missed while the Mac slept happens on wake. A powered-off Mac catches up at the next slot. Failures raise a notification and are logged to `~/Library/Logs/fourfold.log`. The ledger is copied to `~/fourfold-backups/` after each run.
-
-To use an API key instead of the Claude subscription, create `~/.config/fourfold/env` with mode 600, holding `ANTHROPIC_API_KEY=...` and `FOURFOLD_AI_USD_INR=...` (your rupees per dollar). Model costs are then charged to the AI portfolios. Index Total Returns CSVs are still added by hand. Until then the two funds use a labelled estimate.
-
-### Autopilot on a Linux server
-
-For Ubuntu 24.04 or similar, with 10 GB of free disk. Nothing needs to be pushed to GitHub.
-
-```bash
-# on the Mac: copy the code and data
-rsync -az --exclude .venv "/Users/harshsinha/VS Code/fourfold/" user@server:fourfold/
-
-# on the server
-mkdir -p ~/.config/fourfold && nano ~/.config/fourfold/env   # ANTHROPIC_API_KEY=... and FOURFOLD_AI_USD_INR=...
-chmod 600 ~/.config/fourfold/env
-~/fourfold/scripts/setup-server.sh
-```
-
-The setup script installs Python, runs the tests, checks that Claude answers, does one real run and adds cron jobs at 08:30 and 21:00 IST. After it succeeds, stop the Mac job with `scripts/install-autorun.sh remove`, so only one ledger exists. Failures go to `~/fourfold.log` on the server, with no notification.
-
-### Dashboard on Vercel
-
-```bash
-npm i -g vercel && vercel login
-scripts/publish.sh
-```
-
-After the first publish, each daily run uploads the new page. Only `index.html` leaves the Mac. Treat the production address as public. To stop, delete `~/.config/fourfold/site/enabled`.
-
-With `ANTHROPIC_API_KEY` set, AI calls go to the Anthropic API directly, so no Claude CLI or login is needed.
+Put `OPENAI_API_KEY=...` and `FOURFOLD_AI_USD_INR=...` in `~/.config/fourfold/env` with mode 600. A run missed while the Mac slept happens on wake. Failures raise a notification and are logged to `~/Library/Logs/fourfold.log`, and the ledger is copied to `~/fourfold-backups/`.
 
 ## Data flow
 

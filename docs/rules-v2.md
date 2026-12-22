@@ -55,6 +55,12 @@ Made before the first decision. With `ANTHROPIC_API_KEY` set, each AI run calls 
 CLI: the same pinned model, instructions and numbers, no tools, effort `medium`, and a JSON schema for the reply shape.
 There is no fallback model, so a refusal or a cut-off reply is recorded and means hold. Model cost is charged at list price.
 
+## Amendment 3: the AI manager is an OpenAI model (22 Dec 2026)
+
+The owner chose OpenAI, before the first decision. The model is **`gpt-6.2-sol`** through the Responses API, effort
+`medium`, no tools, with the same instructions, numbers, limits and pass marks. This replaces the model and the call path
+named above and in Amendment 2. Cost is charged at list price ($2 input, $10 output per million tokens).
+
 ## Pass marks
 
 Data: only after 30 Nov 2026. First decision 31 Dec 2026, first fill 1 Jan 2027. Version 2 must be frozen before that.
