@@ -54,7 +54,7 @@ def push(url, key, data, session=None):
     session = session or requests.Session()
     for table, rows in data.items():
         for start in range(0, len(rows), BATCH):
-            reply = session.post(f"{url.rstrip('/')}/rest/v1/{table}", json=rows[start:start + BATCH],
+            reply = session.post(f"{url.rstrip('/')}/rest/v1/fourfold_{table}", json=rows[start:start + BATCH],
                                  headers=headers(key), timeout=60)
             if reply.status_code >= 300:
                 raise RuntimeError(f"Supabase refused {table}: {reply.status_code} {reply.text[:300]}")

@@ -426,7 +426,7 @@ def test_supabase_copy_holds_the_ledger_and_readable_trades(tmp_path):
     assert {r["contender"] for r in data["standings"]} >= {"rules v2", "run 5", "random top 30"}
     schema = (Path(__file__).resolve().parents[1] / "supabase" / "schema.sql").read_text()
     for table, rows in data.items():
-        columns = schema.split(f"public.{table} (")[1].split(");")[0]
+        columns = schema.split(f"public.fourfold_{table} (")[1].split(");")[0]
         assert all(column in columns for row in rows[:1] for column in row), table
 
 
@@ -440,7 +440,7 @@ def test_supabase_push_batches_upserts_and_never_sends_a_new_key_as_a_bearer_tok
             return type("Reply", (), {"status_code": 201 if "good" in url else 403, "text": "permission denied"})
 
     supabase.push("https://x.co/", "sb_secret_abc", {"good": [{}] * 501}, Session())
-    assert [(url, n) for url, n, _ in sent] == [("https://x.co/rest/v1/good", 500), ("https://x.co/rest/v1/good", 1)]
+    assert [(url, n) for url, n, _ in sent] == [("https://x.co/rest/v1/fourfold_good", 500), ("https://x.co/rest/v1/fourfold_good", 1)]
     assert "Authorization" not in sent[0][2] and "merge-duplicates" in sent[0][2]["Prefer"]
     assert supabase.headers("eyJabc")["Authorization"] == "Bearer eyJabc"
     with pytest.raises(RuntimeError, match="403"):
