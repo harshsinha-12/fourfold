@@ -22,7 +22,7 @@ h2{font:400 clamp(30px,4vw,48px)/1.1 var(--serif);margin-bottom:28px}
 .four article>span{font:13px var(--mono)}
 .four h3{font:400 44px var(--serif);margin:2px 0 8px}
 .four p,.eq p{color:var(--mute)}
-.eq{display:grid;grid-template-columns:140px minmax(0,1.6fr) minmax(0,1fr);gap:24px;align-items:center;padding:30px 0;border-top:1px solid var(--line)}
+.eq{display:grid;grid-template-columns:110px minmax(0,1fr) minmax(0,1.1fr);gap:24px;align-items:start;padding:30px 0;border-top:1px solid var(--line)}
 .eq math,.eq .f{font:30px var(--serif)}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:24px}
 .stats b{display:block;font:400 clamp(36px,4.5vw,56px) var(--mono);font-variant-numeric:tabular-nums}
@@ -35,7 +35,7 @@ td{font:16px var(--mono);padding:14px 12px 14px 0;border-bottom:1px solid var(--
 td.name{font:20px var(--serif);white-space:nowrap}
 td.name i{display:inline-block;width:8px;height:8px;margin-right:12px}
 td svg{display:block;width:200px;height:34px}
-tbody tr{animation:rise .5s both}
+tr.rise{animation:rise .5s both}
 .up{color:var(--green)}.down{color:var(--rust)}
 .chart{width:100%;height:auto;display:block}
 .draw{stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1.8s ease-out forwards}
@@ -59,3 +59,18 @@ tbody tr{animation:rise .5s both}
 .legend i{display:inline-block;width:14px;height:3px;margin-right:8px;vertical-align:middle}
 .tag+h1{margin-top:24px}
 h1{text-wrap:balance}
+td.name small{display:block;font:12px var(--mono);color:var(--mute);margin-left:20px}
+input[type=range]{width:100%;accent-color:var(--ink);margin:0 0 28px}
+.pick{cursor:crosshair;touch-action:pan-y}
+.months td{font-size:13px;padding:8px 12px 8px 0;white-space:nowrap}
+.months th{vertical-align:bottom}
+.months .best{font-weight:500;color:var(--green)}
+.months button{font:13px var(--mono);background:none;border:0;border-bottom:1px solid var(--ink);color:var(--ink);cursor:pointer}
+.who{display:grid;grid-template-columns:220px 1fr;gap:18px 32px}
+.who dt{font:20px var(--serif)}
+.who dt i{display:inline-block;width:8px;height:8px;margin-right:12px}
+.who dd{color:var(--mute);max-width:70ch}
+.eq .plain{color:var(--ink);margin-bottom:8px}
+.eq .example{font:13px var(--mono);margin-top:8px}
+@media(max-width:900px){.who{grid-template-columns:1fr;gap:4px}.who dd{margin-bottom:16px}}
+th{white-space:nowrap}
