@@ -90,12 +90,12 @@ def build(book, refs, as_of, report):
                                   [(d, v) for d, v, _ in data["rows"]]))
     for pool, tracks in book["random"].items():
         latest = sorted((t.latest for t in tracks), key=lambda r: r["net"])[len(tracks) // 2]
-        path = [(d, np.median([t.monthly[d]["value"] for t in tracks])) for d in months]
+        path = [(d, np.median([t.monthly[d]["value"] for t in tracks])) for d in months if d != book["dates"][-1]]
         path.append((book["dates"][-1], np.median([t.latest["value"] for t in tracks])))
         rows.append(contender(pool, paper.POOL_NAMES[pool].lower(), "luck", latest, path))
     everyone = [t for tracks in book["random"].values() for t in tracks]
     band = []
-    for day in [*months, book["dates"][-1]]:
+    for day in dict.fromkeys([*months, book["dates"][-1]]):  # once, when the latest day is a decision day
         values = [t.latest["value"] if day == book["dates"][-1] else t.monthly[day]["value"] for t in everyone]
         band.append([str(day), *(round(float(x), 2) for x in np.percentile(values, (5, 95)))])
 

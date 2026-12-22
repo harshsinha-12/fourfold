@@ -256,6 +256,16 @@ def test_pass_marks_wait_for_36_completed_months_and_preserve_early_fail():
     assert result["status"] == "awaiting official benchmark coverage"
 
 
+def test_a_latest_day_that_is_also_a_decision_day_is_listed_once(tmp_path):
+    from fourfold import site, supabase
+    with Ledger(tmp_path / "ledger.sqlite") as ledger:
+        book = paper.replay(example(paper.FIRST), ledger, demo=True, runs=2)
+        data = site.build(book, {}, paper.FIRST, None)
+        rows = supabase.tables(data, ledger)["daily_values"]
+    keys = [(r["date"], r["contender"]) for r in rows]
+    assert len(keys) == len(set(keys)) and len(data["band"]) == len({row[0] for row in data["band"]})
+
+
 def test_the_days_before_31_december_do_not_count_as_a_month():
     assert paper.completed([paper.FIRST]) == paper.completed([paper.FIRST, paper.CLOCK]) == 0
     assert paper.completed([paper.FIRST, paper.CLOCK, dt.date(2027, 1, 29)]) == 1
