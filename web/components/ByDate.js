@@ -112,8 +112,8 @@ export default function ByDate({ data }) {
   return (
     <>
       <section>
-        <p className="tag">where everyone stood on</p>
-        <h2 ref={heading}>{day}</h2>
+        <h2 ref={heading}>where everyone stood</h2>
+        <p className="tag">on {day} · drag to change the date</p>
         <input type="range" min="0" max={days.length - 1} value={days.indexOf(day)} aria-label="date"
           onChange={event => select(days[+event.target.value])} />
         <Table head={["#", "contender", "value", "change", "worst fall", "after tax if sold", "path"]}>{standingsOn(data, day).map((c, i) => (

@@ -13,7 +13,10 @@ nav a{font:13px var(--mono);color:var(--mute);text-decoration:none}
 nav a[aria-current],nav a:hover{color:var(--ink)}
 section{padding:56px 0;border-bottom:1px solid var(--line)}
 h1{font:400 clamp(56px,9vw,112px)/.98 var(--serif);letter-spacing:-.01em}
-h2{font:400 clamp(30px,4vw,48px)/1.1 var(--serif);margin-bottom:28px}
+h2{font:400 clamp(30px,4vw,48px)/1.1 var(--serif);margin-bottom:24px}
+/* One rhythm everywhere: a subheading sits close under its heading, then clear space before the content. */
+h2:has(+.tag){margin-bottom:10px}
+h2+.tag{margin-bottom:24px}
 .tag,small{font:13px var(--mono);color:var(--mute)}
 .lede{color:var(--mute);font-size:20px;margin:28px 0}
 .button{display:inline-block;background:var(--ink);color:var(--paper);font:500 14px var(--mono);padding:14px 24px;text-decoration:none}
@@ -46,7 +49,6 @@ tr.rise{animation:rise .5s both}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}.draw{stroke-dasharray:none}}
 .legend{display:flex;flex-wrap:wrap;gap:8px 22px;margin:10px 0 16px;font:13px var(--mono)}
 .legend i{display:inline-block;width:14px;height:3px;margin-right:8px;vertical-align:middle}
-.tag+h1{margin-top:24px}
 h1{text-wrap:balance}
 td.name small{display:block;font:12px var(--mono);color:var(--mute);margin-left:20px}
 input[type=range]{width:100%;accent-color:var(--ink);margin:0 0 28px}
@@ -67,11 +69,12 @@ th{white-space:nowrap}
 /* Standings and portfolios: each question in its own panel, figures in ruled columns. The grid stays outside. */
 .board{padding-bottom:8px}
 .board .top{padding:44px 0 8px}
-.board .top h1{font-size:clamp(44px,6vw,72px);margin-bottom:8px}
+.board .top h1{font-size:clamp(44px,6vw,72px);margin-bottom:12px}
 .board section{background:#fffefb;border:1px solid var(--line);margin:20px 0;padding:24px 28px}
-.board h2{font-size:28px;margin-bottom:6px}
-.board section>.tag{margin-bottom:16px}
-.board h2+:not(.tag){margin-top:12px}
+.board h2{font-size:28px;margin-bottom:20px}
+.board h2:has(+.tag){margin-bottom:8px}
+.board h2+.tag{margin-bottom:20px}
+.board .tag+:is(svg,.legend){margin-top:0}
 .board th{background:#f4f1e8;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:bottom}
 .board td{padding:10px 12px;font-size:14px}
 .board tbody tr:last-child>*{border-bottom:0}
@@ -105,3 +108,5 @@ td.pass{color:var(--green)}td.fail{color:var(--rust)}
 .stale{margin:16px 0;padding:14px 18px;border:1px solid var(--rust);color:var(--rust);font:14px var(--mono);background:var(--paper)}
 @media(max-width:900px){.board section{padding:18px 14px}nav{gap:14px}}
 .board table.compact td:first-child{white-space:nowrap}
+.hero .tag{margin-bottom:24px}
+.stats+.tag{margin-bottom:16px}
