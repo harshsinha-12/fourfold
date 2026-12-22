@@ -21,7 +21,8 @@ keep=(--filter "- *.part" --filter "- *.sqlite-journal" --filter "- /fourfold/pa
       --filter "+ /raw/**" --filter "+ /manual/**" --filter "+ /manual_price/**" --filter "+ /fourfold/paper/**"
       --filter "- **")
 ledger="fourfold/paper/ledger.sqlite"
-copy() { rclone copy "$1" "$2" "${keep[@]}" --transfers 32 --checkers 32 --fast-list --stats-one-line --stats 30s "${@:3}"; }
+# rclone takes the first filter that matches, so a caller's extra filters go before the shared ones.
+copy() { rclone copy "$1" "$2" "${@:3}" "${keep[@]}" --transfers 32 --checkers 32 --fast-list --stats-one-line --stats 30s; }
 in_cloud() { [ -n "$(rclone lsf "$REMOTE/$1" --max-depth 1 2>/dev/null | head -1)" ]; }
 
 case "${1:-}" in

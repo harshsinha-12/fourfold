@@ -1,8 +1,12 @@
 import datetime as dt
 import json
+import os
 import shlex
+import shutil
 import sqlite3
+import subprocess
 import sys
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -369,3 +373,25 @@ def test_site_file_ranks_every_contender_by_money(tmp_path):
     assert [c["net"] for c in data["contenders"]] == sorted((c["net"] for c in data["contenders"]), reverse=True)
     assert data["capital"] == PAPER_CASH and not data["waiting"]
     assert site.build(None, {}, dt.date(2026, 12, 1), None)["waiting"]
+
+
+@pytest.mark.skipif(shutil.which("rclone") is None, reason="needs rclone")
+def test_seeding_again_leaves_the_cloud_ledger_and_standings_alone(tmp_path):
+    data, bucket = tmp_path / "data", tmp_path / "bucket"
+    files = ["raw/a", "fourfold/paper/ledger.sqlite", "fourfold/paper/site.json", "fourfold/paper/built-x/c"]
+    for name in files:
+        (data / name).parent.mkdir(parents=True, exist_ok=True)
+        (data / name).write_text("mac")
+    env = {**os.environ, "REMOTE": str(bucket), "FOURFOLD_DATA": str(data)}
+    seed = [str(Path(__file__).resolve().parents[1] / "scripts" / "cloud.sh"), "seed"]
+    subprocess.run(seed, env=env, check=True, capture_output=True)
+    assert (bucket / "fourfold/paper/ledger.sqlite").read_text() == "mac"
+    assert not (bucket / "fourfold/paper/built-x").exists()
+
+    for name in files[1:3]:
+        (bucket / name).write_text("cloud")
+    (data / "manual").mkdir()
+    (data / "manual/new.csv").write_text("mac")
+    subprocess.run(seed, env=env, check=True, capture_output=True)
+    assert [(bucket / name).read_text() for name in files[1:3]] == ["cloud", "cloud"]
+    assert (bucket / "manual/new.csv").exists()
