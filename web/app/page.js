@@ -6,7 +6,7 @@ export default function Home() {
   return (
     <main>
       <section className="hero">
-      <div><p className="tag">PAPER MONEY · NSE · T₀ = 01.01.2027</p><h1>Skill, or luck?</h1>
+      <div><p className="tag">PAPER MONEY · NSE · T₀ = 23.12.2026</p><h1>Skill, or luck?</h1>
       <p className="lede">Four strategies. ₹2,50,000 each.<br />Real prices, real costs, real tax.</p>
       <Link className="button" href="/standings">see the standings →</Link></div>
       <div><Hero /><small>simulated paths, for illustration only</small></div>

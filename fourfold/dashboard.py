@@ -170,7 +170,7 @@ def rank_follow(book, portfolio):
             if sample:
                 target.append((b, float(np.mean(sample))))
     return chart("Ranking and next-month returns", {"Top 15": top, "Other ranked stocks": rest},
-                 "Equal-weight stock total returns to the next decision, without costs.", max(0, len(months) - 1))
+                 "Equal-weight stock total returns to the next decision, without costs.", paper.completed(months))
 
 
 def monthly_grid(track, months):
@@ -184,7 +184,7 @@ def monthly_grid(track, months):
 def portfolio_view(book, name, references):
     p = book["entries"][name]
     symbol_of = lambda stock: getattr(p.m, "names", {}).get(stock, stock)
-    count = len(book["months"]) - 1
+    count = paper.completed(book["months"])
     track = book["tracks"][name]
     last = book["dates"][-1]
     hold = [(symbol, n, close) for day, symbol, n, close in p.out.holdings if day == last]

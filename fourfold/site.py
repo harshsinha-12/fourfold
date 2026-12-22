@@ -113,7 +113,7 @@ def build(book, refs, as_of, report):
         actions = [{"date": str(day), "action": side, "stock": symbol(stock), "reason": reason}
                    for side, stock, _, _, reason in result["orders"]]
     return {"waiting": False, "run_at": now(), "luck": beaten(book), "runs": runs, "risk": risks, "as_of": str(book["dates"][-1]), "first": str(paper.FIRST), "capital": PAPER_CASH,
-            "months": max(0, len(months) - 1), "status": report["status"] if report else "demo",
+            "months": paper.completed(months), "status": report["status"] if report else "demo",
             "contenders": sorted(rows, key=lambda r: -r["net"]), "band": band,
             "holdings": sorted(({"stock": s, "weight": value / holder.current} for s, value in held),
                                key=lambda h: -h["weight"]),

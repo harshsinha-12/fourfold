@@ -1,6 +1,6 @@
 # Fourfold
 
-Fourfold is an AI portfolio manager for Indian stocks, using paper money. The forward test starts with its first decision on 31 Dec 2026 and its first planned fills on 1 Jan 2027. The [frozen v2 rules](docs/rules-v2.md) govern the test.
+Fourfold is an AI portfolio manager for Indian stocks, using paper money. The forward test starts with its first decision on 22 Dec 2026 and its first fills on 23 Dec 2026 (the 36 months count from 31 Dec 2026). The [frozen v2 rules](docs/rules-v2.md) govern the test.
 
 ## Paper trading
 

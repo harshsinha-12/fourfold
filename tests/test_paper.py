@@ -139,8 +139,9 @@ def test_monthly_workflow_is_idempotent_and_detects_a_rebuilt_fill(tmp_path, mon
     monkeypatch.setattr(config, "MANUAL", tmp_path / "manual")
     monkeypatch.setattr(config, "DATA", tmp_path)
     monkeypatch.setattr(config, "RAW", tmp_path / "raw")
-    monkeypatch.setattr(paper_data, "load", lambda *args, **kwargs: (m, pd.DataFrame(
-        columns=["source", "index_name", "date", "close", "div_yield"])))
+    asked = []
+    monkeypatch.setattr(paper_data, "load", lambda *args, **kwargs: asked.append(kwargs["recorded_months"]) or (
+        m, pd.DataFrame(columns=["source", "index_name", "date", "close", "div_yield"])))
     downloads, builds = [], []
     monkeypatch.setattr(paper_data, "incremental", downloads.append)
     monkeypatch.setattr(paper_data, "build_current", lambda folder: builds.append(folder) or folder)
@@ -157,6 +158,7 @@ def test_monthly_workflow_is_idempotent_and_detects_a_rebuilt_fill(tmp_path, mon
     paper.monthly(tmp_path, paper.FIRST_FILL, command=command)
     with Ledger(path) as ledger:
         assert ledger.head == head
+    assert asked == [set(), set()]  # the recorded mid-month start is never treated as a month end
     assert len(calls) == 5 and downloads == [paper.FIRST_FILL] * 2 and len(builds) == 2
 
     m.open[-1] *= 1.01
@@ -254,19 +256,24 @@ def test_pass_marks_wait_for_36_completed_months_and_preserve_early_fail():
     assert result["status"] == "awaiting official benchmark coverage"
 
 
+def test_the_days_before_31_december_do_not_count_as_a_month():
+    assert paper.completed([paper.FIRST]) == paper.completed([paper.FIRST, paper.CLOCK]) == 0
+    assert paper.completed([paper.FIRST, paper.CLOCK, dt.date(2027, 1, 29)]) == 1
+
+
 def test_month_end_friday_waits_for_confirmation_before_any_decision(tmp_path):
     jan = dt.date(2027, 1, 29)
     feb = dt.date(2027, 2, 1)
     with Ledger(tmp_path / "ledger.sqlite") as ledger:
         paper.replay(example(jan), ledger, demo=True, runs=2)
         assert ("session", str(jan)) in ledger.entries
-        assert ("weekly", str(jan)) not in ledger.entries  # 31 Dec is the first day, not this one
+        assert ("weekly", str(jan)) not in ledger.entries  # the start was 22 Dec, not this one
         assert ("decision", str(jan)) not in ledger.entries
         paper.replay(example(jan), ledger, demo=True, runs=2, through=feb)
         assert ("decision", str(jan)) in ledger.entries
         paper.replay(example(feb), ledger, demo=True, runs=2)
         assert ("session", str(feb)) in ledger.entries
-        assert len([k for k in ledger.entries if k[0] == "prompt"]) == 10
+        assert len([k for k in ledger.entries if k[0] == "prompt"]) == 15  # start, 31 Dec, 29 Jan
 
 
 def test_stable_ids_survive_a_rename_and_keep_reused_symbols_apart():
@@ -319,11 +326,11 @@ def test_every_forward_competitor_starts_with_two_and_a_half_lakh(tmp_path):
     from fourfold.engine import START_CASH
     assert PAPER_CASH == 250_000 and START_CASH == 200_000  # v1 history keeps its own capital
     with Ledger(tmp_path / "ledger.sqlite") as ledger:
-        book = paper.replay(example(dt.date(2026, 12, 31)), ledger, demo=True, runs=2)
+        book = paper.replay(example(paper.FIRST), ledger, demo=True, runs=2)
         assert {p.cash for p in book["entries"].values()} == {PAPER_CASH}
         everyone = [*book["tracks"].values(), *(t for ts in book["random"].values() for t in ts)]
         assert {t.latest["value"] for t in everyone} == {PAPER_CASH}
-        assert ledger.entries["decision", "2026-12-31"]
+        assert ledger.entries["decision", str(paper.FIRST)]
 
 
 def fake_openai(monkeypatch, create):

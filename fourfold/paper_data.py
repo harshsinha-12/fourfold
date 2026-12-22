@@ -28,7 +28,7 @@ def incremental(as_of, fetcher=None):
     recent = set(download.days(start, as_of))
     for item in cached:
         day = parse.file_date(item)
-        if dt.date(2026, 12, 31) <= day <= as_of and any(
+        if dt.date(2026, 12, 22) <= day <= as_of and any(
                 not (f.root / source(day)[1]).exists() for source in (download.pr_source, download.ind_source)):
             recent.add(day)
     for day in sorted(recent):

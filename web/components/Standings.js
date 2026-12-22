@@ -80,7 +80,7 @@ function Board({ sample }) {
       )}
       {data.waiting ? (
         <>
-          <section><h2>Not started yet.</h2><p className="lede">{rupees(data.capital)} each. First buys on 1 January 2027.</p><Sample /></section>
+          <section><h2>Not started yet.</h2><p className="lede">{rupees(data.capital)} each. First buys at the next open after {data.first}.</p><Sample /></section>
           <section><h2>pass marks</h2><Marks marks={data.marks} /></section>
         </>
       ) : <Latest key={data.run_at} data={data} />}

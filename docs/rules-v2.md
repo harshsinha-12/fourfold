@@ -61,6 +61,15 @@ The owner chose OpenAI, before the first decision. The model is **`gpt-6.2-sol`*
 `medium`, no tools, with the same instructions, numbers, limits and pass marks. This replaces the model and the call path
 named above and in Amendment 2. Cost is charged at list price ($2 input, $10 output per million tokens).
 
+## Amendment 4: start on 22 Dec 2026 (22 Dec 2026)
+
+The owner moved the start before any decision, fill or price after 22 Dec was recorded. The first decision uses the
+22 Dec 2026 close and fills at the 23 Dec open. It ranks the stock list fixed at the 30 Nov month end. The 31 Dec
+month-end decision happens as usual. The 36 holding months are still counted from 31 Dec 2026 and end in December
+2029; the days before are a stub that counts toward returns, falls and tax, but not toward the month count. The cap of
+5 new buys a month applies again on 31 Dec. All percentage limits and pass marks stay as written. This replaces the
+dates named elsewhere in this document.
+
 ## Pass marks
 
 Data: only after 30 Nov 2026. First decision 31 Dec 2026, first fill 1 Jan 2027. Version 2 must be frozen before that.

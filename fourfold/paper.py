@@ -16,8 +16,9 @@ from .ledger import Ledger, LedgerError, digest, exclusive, stable
 from .market import Params
 from .together import Together
 
-FIRST = dt.date(2026, 12, 31)
-FIRST_FILL = dt.date(2027, 1, 1)
+FIRST = dt.date(2026, 12, 22)
+FIRST_FILL = dt.date(2026, 12, 23)
+CLOCK = dt.date(2026, 12, 31)  # the 36 months count from here; the days before are a stub (Amendment 4)
 V2, V1 = "Version 2 rules", "Version 1 control"
 DOUBLE = "Version 2, doubled costs"
 AI_NAMES = tuple(f"AI manager {i}" for i in range(1, 6))
@@ -38,6 +39,11 @@ AI_MARKS = (*(MARKS[i] for i in (0, 1, 2, 4)), "Median of 5 beats v2 by 1 point 
 
 def today():
     return dt.datetime.now(ZoneInfo("Asia/Kolkata")).date()
+
+
+def completed(months):
+    """Holding months completed, given the recorded decision dates."""
+    return sum(day > CLOCK for day in months)
 
 
 def period_ends(dates, t, through=None):
@@ -112,7 +118,7 @@ def replay(m, ledger, first=FIRST, command=None, runs=RANDOM_RUNS, demo=False, t
             raise LedgerError("Market data ends before the recorded paper ledger")
         return None
     i = m.pos[first]
-    # NSE may be shut on 1 January, so the first fill is the next session, whenever it is.
+    # The first fill is the next session, whenever it is.
     if not demo and i + 1 < len(m.dates) and (m.dates[i + 1] - first).days > 7:
         raise LedgerError(f"Expected first fill session {FIRST_FILL}; check the archive for a missing session")
     sealed = {dt.date.fromisoformat(key) for kind, key in ledger.entries if kind == "session"}
@@ -256,7 +262,8 @@ def cagr(row, first, end):
 
 def score(book, references):
     t = book["tracks"]
-    first, *months = book["months"]
+    first, *ends = book["months"]
+    months = [day for day in ends if day > CLOCK]
     index, momentum = (references[name] for name in paper_data.FUNDS)
 
     def too_early(keys):
@@ -264,7 +271,7 @@ def score(book, references):
 
     early = []
     provisional = []
-    for day in months[:36]:
+    for day in [d for d in ends if len(months) < 36 or d <= months[35]]:
         benchmark = index["track"].monthly.get(day)
         if benchmark and t[V2].monthly[day]["fall"] > benchmark["fall"] + 0.10:
             estimate = any(source != "official" for d, _, source in index["rows"][1:] if d <= day)
@@ -335,8 +342,9 @@ def monthly(root, as_of=None, offline=False, command=None, accept=None):
                         raise LedgerError("Today precedes the recorded paper ledger")
                 else:
                     through = as_of if not offline else None
+                    # The mid-month start is not a month end: counting it would swap its stock list.
                     recorded_months = {dt.date.fromisoformat(key) for kind, key in ledger.entries
-                                       if kind == "decision"}
+                                       if kind == "decision"} - {FIRST}
                     m, bench = paper_data.load(built, FIRST, as_of, require_bundles=True,
                                               confirm_through=through, recorded_months=recorded_months)
                     if any((c.RAW / download.bhav_source(d)[1]).exists()
