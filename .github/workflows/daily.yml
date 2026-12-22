@@ -42,7 +42,10 @@ jobs:
       - name: Install
         if: steps.setup.outputs.ready
         run: |
-          sudo apt-get update -q && sudo apt install -y -q rclone
+          # Ubuntu's rclone 1.60 failed first upload attempts to R2 with NotImplemented, so pin a current release.
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/rclone.deb" https://downloads.rclone.org/v1.76.1/rclone-v1.76.1-linux-amd64.deb
+          echo "4518e2fe43af85d241153f03e85e0fc16f52d89c07425fc500cfa23b8b59d108  $RUNNER_TEMP/rclone.deb" | sha256sum -c -
+          sudo dpkg -i "$RUNNER_TEMP/rclone.deb"
           pip install -q -e .
       - name: Fetch state
         id: down
