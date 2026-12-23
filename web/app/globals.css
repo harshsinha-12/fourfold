@@ -110,3 +110,5 @@ td.pass{color:var(--green)}td.fail{color:var(--rust)}
 .board table.compact td:first-child{white-space:nowrap}
 .hero .tag{margin-bottom:24px}
 .stats+.tag{margin-bottom:16px}
+.pending{margin:16px 0 0;padding:14px 18px;border:1px solid var(--ochre);background:#fffefb;font-size:14px;line-height:1.55}
+.pending b{font-weight:500;color:var(--ochre)}

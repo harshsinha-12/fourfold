@@ -45,7 +45,7 @@ The historical demo uses one pre-2024 month, with the AI runs holding cash. The 
 
 ```mermaid
 flowchart LR
-    T([08:37 and 21:07 IST]) --> A[GitHub Actions<br/>runs the engine]
+    T([08:37 IST, then four times each evening]) --> A[GitHub Actions<br/>runs the engine]
     A <-->|data and ledger| R[(Cloudflare R2<br/>private bucket)]
     A <-->|five calls a month| O[OpenAI]
     A -->|copy| S[(Supabase)]

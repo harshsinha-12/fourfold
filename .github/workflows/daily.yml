@@ -1,8 +1,12 @@
 name: daily paper run
 on:
   schedule:
+    # GitHub often starts scheduled runs hours late, so the evening has several. Repeat runs change nothing.
     - cron: "7 3 * * *"    # 08:37 IST
+    - cron: "37 12 * * *"  # 18:07 IST
+    - cron: "7 14 * * *"   # 19:37 IST
     - cron: "37 15 * * *"  # 21:07 IST
+    - cron: "37 17 * * *"  # 23:07 IST
   workflow_dispatch:
 permissions:
   contents: read
