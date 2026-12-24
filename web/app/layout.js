@@ -6,7 +6,15 @@ const serif = Newsreader({ subsets: ["latin"], variable: "--font-serif", axes: [
 const mono = IBM_Plex_Mono({ subsets: ["latin"], variable: "--font-mono", weight: ["400", "500"] });
 const sans = Inter({ subsets: ["latin"], variable: "--font-sans" });
 
-export const metadata = { title: "Fourfold: skill, or luck?" };
+// Icons and the preview image are the files beside this one; Next adds their tags to every page.
+export const metadata = {
+  metadataBase: new URL("https://fourfold-web.vercel.app"),
+  title: "Fourfold: skill, or luck?",
+  description: "Rules, AI, the index and luck trade Indian stocks with paper money. Which one is skill?",
+  alternates: { canonical: "./" },
+  openGraph: { type: "website", siteName: "Fourfold", url: "./" },
+  twitter: { card: "summary_large_image" },
+};
 
 export default function Layout({ children }) {
   return (
